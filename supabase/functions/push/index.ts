@@ -53,6 +53,8 @@ type NotificationData = {
   was_late_cancellation?: boolean;
   post_title?: string;
   rejection_reason?: string | null;
+  previous_status?: string;
+  review_reason?: string;
 };
 
 type PushCopy = {
@@ -102,7 +104,23 @@ function parseNotificationData(data: JsonRecord): NotificationData {
       typeof data.rejection_reason === "string" || data.rejection_reason === null
         ? data.rejection_reason
         : undefined,
+    previous_status: typeof data.previous_status === "string" ? data.previous_status : undefined,
+    review_reason: typeof data.review_reason === "string" ? data.review_reason : undefined,
   };
+}
+
+/** Keep in sync with submittedPostBody in src/features/notifications/notification-display.ts. */
+function submittedPostBody(actor: string, label: string, reviewReason: string | undefined): string {
+  switch (reviewReason) {
+    case "edited":
+      return `${actor} changed a published post for ${label}. It is hidden until reviewed.`;
+    case "resubmitted":
+      return `${actor} resubmitted a post for ${label}.`;
+    case "reported":
+      return `A post for ${label} was hidden after several reports.`;
+    default:
+      return `${actor} submitted a post for ${label}.`;
+  }
 }
 
 function matchLabel(data: NotificationData): string {
@@ -267,19 +285,22 @@ function resolvePushCopy(record: NotificationRecord): PushCopy {
         body: `Your post for ${postLabel(data)} is now public on Community.`,
         route: postDetailRoute(record.community_post_id),
       };
-    case "community_post_rejected":
+    case "community_post_rejected": {
+      const unpublished = data.previous_status === "approved";
+      const verb = unpublished ? "was taken down" : "was rejected";
       return {
-        title: "Post rejected",
+        title: unpublished ? "Event unpublished" : "Post rejected",
         body:
           data.rejection_reason !== undefined && data.rejection_reason !== null
-            ? `Your post for ${postLabel(data)} was rejected: ${data.rejection_reason}`
-            : `Your post for ${postLabel(data)} was rejected. You can edit and resubmit.`,
+            ? `Your post for ${postLabel(data)} ${verb}: ${data.rejection_reason}`
+            : `Your post for ${postLabel(data)} ${verb}. You can edit and resubmit.`,
         route: postDetailRoute(record.community_post_id),
       };
+    }
     case "community_post_submitted":
       return {
-        title: "Post to review",
-        body: `${actor} submitted a post for ${postLabel(data)}.`,
+        title: data.review_reason === "reported" ? "Reported post to review" : "Post to review",
+        body: submittedPostBody(actor, postLabel(data), data.review_reason),
         route: buildModerationRoute(),
       };
     default: {
