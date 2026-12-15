@@ -69,6 +69,7 @@
     "eslint-config-prettier": "^10.1.8",
     "jest": "^29.7.0",
     "prettier": "^3.8.3",
+    "supabase": "^2.122.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -80,7 +81,11 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:watch": "jest --watch",
-    "analyze": "EXPO_ATLAS=1 expo export --platform android"
+    "analyze": "EXPO_ATLAS=1 expo export --platform android",
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:functions": "supabase functions serve --env-file supabase/.env.local --no-verify-jwt",
+    "supabase:types": "supabase gen types typescript --local > src/types/database.ts"
   },
   "private": true,
   "pnpm": {
