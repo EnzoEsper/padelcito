@@ -4,6 +4,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { applyRealtimeAuth, useAccessToken } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import { supabase } from '@/lib/supabase';
+import { uniqueChannelTopic } from '@/lib/realtime-channel';
 import { postKeys } from '@/features/community/use-posts';
 
 function createDebouncedInvalidator(
@@ -65,7 +66,7 @@ export function usePostRealtime(postId: string | null): void {
       if (cancelled) return;
 
       channel = supabase
-        .channel(channelName)
+        .channel(uniqueChannelTopic(channelName))
         .on(
           'postgres_changes',
           {
@@ -114,7 +115,7 @@ export function useModerationPostsRealtime(enabled: boolean): void {
       if (cancelled) return;
 
       channel = supabase
-        .channel(channelName)
+        .channel(uniqueChannelTopic(channelName))
         .on(
           'postgres_changes',
           {
@@ -161,7 +162,7 @@ export function useMyPostsRealtime(userId: string | null): void {
       if (cancelled) return;
 
       channel = supabase
-        .channel(channelName)
+        .channel(uniqueChannelTopic(channelName))
         .on(
           'postgres_changes',
           {
@@ -209,7 +210,7 @@ export function useCommunityPostsRealtime(): void {
       if (cancelled) return;
 
       channel = supabase
-        .channel(channelName)
+        .channel(uniqueChannelTopic(channelName))
         .on(
           'postgres_changes',
           {
