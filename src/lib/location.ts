@@ -78,9 +78,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Parse PostgREST geography/GeoJSON or WKT POINT into lat/lng. */
+const EWKB_POINT_HEX = /^[0-9a-f]+$/iu;
+const WKB_POINT_TYPE = 1;
+const EWKB_SRID_FLAG = 0x20000000;
+
+/** Hex (E)WKB POINT, as PostgREST returns `geography` columns from `select('*')`. */
+function parseEwkbPointHex(hex: string): Coords | null {
+  if (hex.length < 42 || hex.length % 2 !== 0 || !EWKB_POINT_HEX.test(hex)) return null;
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  const view = new DataView(bytes.buffer);
+  const littleEndian = bytes[0] === 1;
+  const type = view.getUint32(1, littleEndian);
+  if ((type & 0xff) !== WKB_POINT_TYPE) return null;
+  const offset = (type & EWKB_SRID_FLAG) !== 0 ? 9 : 5;
+  if (bytes.length < offset + 16) return null;
+  const lng = view.getFloat64(offset, littleEndian);
+  const lat = view.getFloat64(offset + 8, littleEndian);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return { lat, lng };
+}
+
+/** Parse PostgREST geography (hex EWKB), GeoJSON or WKT POINT into lat/lng. */
 export function parseGeographyPoint(location: unknown): Coords | null {
   if (typeof location === 'string') {
+    const ewkb = parseEwkbPointHex(location);
+    if (ewkb !== null) return ewkb;
     const wktMatch = location.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/iu);
     if (wktMatch !== null) {
       const lng = Number.parseFloat(wktMatch[1]);
