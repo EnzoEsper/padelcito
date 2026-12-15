@@ -10,8 +10,10 @@ import { PostSummaryCard } from '@/features/community/components/post-summary-ca
 import {
   CommunityFilterBar,
   type CommunityFeedMode,
+  type CommunityFeedSort,
   type CommunityTypeFilter,
 } from '@/features/community/components/community-filter-bar';
+import { pushFromCommunityTab } from '@/lib/app-navigation';
 import {
   buildCreatePostRoute,
   buildPostDetailRoute,
@@ -104,6 +106,7 @@ export default function CommunityScreen() {
   const router = useRouter();
   const [feedMode, setFeedMode] = useState<FeedMode>('nearby');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [sort, setSort] = useState<CommunityFeedSort>('default');
 
   const {
     status: locationStatus,
@@ -130,8 +133,9 @@ export default function CommunityScreen() {
   const nearbyQuery = useNearbyPosts(
     feedMode === 'nearby' && locationReady ? coords : null,
     typeFilter,
+    sort,
   );
-  const allQuery = useAllPosts(typeFilter);
+  const allQuery = useAllPosts(typeFilter, sort);
 
   const activeQuery = feedMode === 'nearby' ? nearbyQuery : allQuery;
   const posts = activeQuery.data ?? [];
@@ -139,7 +143,7 @@ export default function CommunityScreen() {
 
   const openPost = useCallback(
     (postId: string) => {
-      router.push(buildPostDetailRoute(postId));
+      pushFromCommunityTab(router, buildPostDetailRoute(postId));
     },
     [router],
   );
@@ -209,7 +213,7 @@ export default function CommunityScreen() {
     <>
       {isModerator ? (
         <Pressable
-          onPress={() => router.push(buildModerationRoute())}
+          onPress={() => pushFromCommunityTab(router, buildModerationRoute())}
           style={styles.moderationCard}
         >
           <Text style={styles.moderationLabel}>Moderation queue</Text>
@@ -259,8 +263,10 @@ export default function CommunityScreen() {
 
       <CommunityFilterBar
         feedMode={feedMode}
+        sort={sort}
         typeFilter={typeFilter}
         onFeedModeChange={setFeedMode}
+        onSortChange={setSort}
         onTypeFilterChange={setTypeFilter}
       />
 
@@ -303,7 +309,7 @@ export default function CommunityScreen() {
       )}
 
       <Pressable
-        onPress={() => router.push(buildCreatePostRoute())}
+        onPress={() => pushFromCommunityTab(router, buildCreatePostRoute())}
         style={[styles.fab, { bottom: insets.bottom + 88 }]}
         accessibilityRole="button"
         accessibilityLabel="Publish post"

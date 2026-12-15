@@ -1,18 +1,19 @@
 import { useState } from 'react';
-import { Platform } from 'react-native';
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
-import { AppBottomSheet } from '@/components/app-bottom-sheet';
 import { Pressable, View, Text, TextInput } from '@/tw';
-import { SectionLabel } from '@/features/matches/create-match/components/section-label';
+import { SegmentedControl } from '@/features/matches/create-match/components/segmented-control';
 import { FEE_UNIT_LABELS, type CommunityPostFeeUnit } from '@/features/community/post-display';
-import type { useCreatePostForm } from '@/features/community/create-post/use-create-post-form';
-
-const PLACEHOLDER_COLOR = 'rgba(228,228,228,0.20)';
+import { DateTimeSheetPicker } from '@/features/community/create-post/components/date-time-sheet-picker';
+import {
+  FieldError,
+  FieldLabel,
+  FORM_PLACEHOLDER_COLOR,
+  inputClassName,
+} from '@/features/community/create-post/components/form-field';
+import type { CreatePostForm } from '@/features/community/create-post/use-create-post-form';
 
 const FEE_UNIT_OPTIONS: CommunityPostFeeUnit[] = ['per_player', 'per_pair', 'per_team'];
-
-type Form = ReturnType<typeof useCreatePostForm>;
+const ICON_COLOR = 'rgba(228,228,228,0.45)';
 
 function formatDateLabel(date: Date): string {
   return new Intl.DateTimeFormat(undefined, {
@@ -22,144 +23,115 @@ function formatDateLabel(date: Date): string {
   }).format(date);
 }
 
-function formatTimeLabel(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(date);
-}
-
 type PostPriceRegistrationFieldsProps = {
-  form: Form;
+  form: CreatePostForm;
 };
 
 export function PostPriceRegistrationFields({ form }: PostPriceRegistrationFieldsProps) {
-  const [showRegDatePicker, setShowRegDatePicker] = useState(false);
-  const [showRegTimePicker, setShowRegTimePicker] = useState(false);
+  const [showDeadlinePicker, setShowDeadlinePicker] = useState(false);
+  const isFree = form.entryFeeText.trim() === '0';
+  const hasFee = form.entryFeeText.trim().length > 0 && !isFree;
+  const today = new Date();
 
   return (
-    <View className="gap-4">
+    <View className="gap-5">
       <View>
-        <SectionLabel>Entry fee</SectionLabel>
-        <View className="flex-row gap-2 mb-2">
-          <TextInput
-            value={form.entryFeeText}
-            onChangeText={form.setEntryFeeText}
-            keyboardType="number-pad"
-            placeholder="25000"
-            placeholderTextColor={PLACEHOLDER_COLOR}
-            className="flex-1 h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
-          />
-          <Pressable
-            onPress={() => form.setEntryFeeText('0')}
-            className="h-14 px-4 rounded-xl border border-neutral/10 bg-surface-1 justify-center"
+        <FieldLabel>Entry fee</FieldLabel>
+        <View className="flex-row gap-2.5">
+          <View
+            className={inputClassName(
+              form.errors.entryFee !== undefined,
+              'flex-1 h-14 px-4 flex-row items-center gap-1.5',
+            )}
           >
-            <Text className="font-grotesk text-sm font-semibold text-neutral/70">Free</Text>
+            <Text className="font-grotesk text-base text-neutral/45">$</Text>
+            <TextInput
+              value={isFree ? '' : form.entryFeeText}
+              onChangeText={(text) => form.setEntryFeeText(text.replace(/\D/g, ''))}
+              keyboardType="number-pad"
+              placeholder={isFree ? 'Free' : '25000'}
+              placeholderTextColor={isFree ? '#E4E4E4' : FORM_PLACEHOLDER_COLOR}
+              accessibilityLabel="Entry fee in pesos"
+              className="flex-1 h-full font-grotesk text-base text-neutral"
+            />
+          </View>
+          <Pressable
+            onPress={() => form.setEntryFeeText(isFree ? '' : '0')}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: isFree }}
+            className={`h-14 px-4 rounded-xl border justify-center ${
+              isFree ? 'bg-primary border-primary-hi' : 'bg-surface-1 border-neutral/10'
+            }`}
+          >
+            <Text
+              className={`font-grotesk text-sm font-semibold ${isFree ? 'text-neutral' : 'text-neutral/60'}`}
+            >
+              Free
+            </Text>
           </Pressable>
         </View>
-        <View className="flex-row flex-wrap gap-2">
-          {FEE_UNIT_OPTIONS.map((unit) => {
-            const active = form.feeUnit === unit;
-            return (
-              <Pressable
-                key={unit}
-                onPress={() => form.setFeeUnit(unit)}
-                className={`px-3 py-2 rounded-xl border ${active ? 'bg-primary border-primary-hi' : 'bg-surface-1 border-neutral/10'}`}
-              >
-                <Text className={`font-grotesk text-sm font-semibold ${active ? 'text-neutral' : 'text-neutral/55'}`}>
-                  {FEE_UNIT_LABELS[unit]}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <View>
-        <SectionLabel>Registration deadline</SectionLabel>
-        <Pressable
-          onPress={() => form.setHasRegistrationDeadline(!form.hasRegistrationDeadline)}
-          className="flex-row items-center gap-2 mb-3"
-        >
-          <Ionicons
-            name={form.hasRegistrationDeadline ? 'checkbox' : 'square-outline'}
-            size={22}
-            color={form.hasRegistrationDeadline ? '#7488D8' : 'rgba(228,228,228,0.45)'}
-          />
-          <Text className="font-grotesk text-sm text-neutral/70">Set a registration deadline</Text>
-        </Pressable>
-        {form.hasRegistrationDeadline ? (
-          <View className="flex-row gap-2">
-            <Pressable
-              onPress={() => setShowRegDatePicker(true)}
-              className="flex-1 h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 justify-center"
-            >
-              <Text className="font-grotesk text-base text-neutral">
-                {formatDateLabel(form.registrationDatePart)}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setShowRegTimePicker(true)}
-              className="flex-1 h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 justify-center"
-            >
-              <Text className="font-grotesk text-base text-neutral">
-                {formatTimeLabel(form.registrationTimePart)}
-              </Text>
-            </Pressable>
+        <FieldError message={form.errors.entryFee} />
+        {hasFee ? (
+          <View className="mt-2.5">
+            <SegmentedControl
+              options={FEE_UNIT_OPTIONS.map((unit) => ({
+                value: unit,
+                label: FEE_UNIT_LABELS[unit],
+              }))}
+              value={form.feeUnit}
+              onChange={form.setFeeUnit}
+            />
           </View>
         ) : null}
       </View>
 
-      {showRegDatePicker ? (
-        Platform.OS === 'ios' ? (
-          <AppBottomSheet visible onClose={() => setShowRegDatePicker(false)} title="Registration date">
-            <DateTimePicker
-              value={form.registrationDatePart}
-              mode="date"
-              display="spinner"
-              onChange={(event: DateTimePickerEvent, date?: Date) => {
-                if (event.type !== 'dismissed' && date !== undefined) form.setRegistrationDatePart(date);
-              }}
-            />
-          </AppBottomSheet>
-        ) : (
-          <DateTimePicker
-            value={form.registrationDatePart}
-            mode="date"
-            onChange={(event, date) => {
-              setShowRegDatePicker(false);
-              if (event.type !== 'dismissed' && date !== undefined) form.setRegistrationDatePart(date);
-            }}
-          />
-        )
-      ) : null}
+      <View>
+        <FieldLabel>Registration closes</FieldLabel>
+        <View className="flex-row gap-2.5">
+          <Pressable
+            onPress={() => setShowDeadlinePicker(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Registration deadline"
+            className={inputClassName(
+              form.errors.registrationDeadline !== undefined,
+              'flex-1 h-14 px-4 flex-row items-center gap-2.5',
+            )}
+          >
+            <Ionicons name="hourglass-outline" size={18} color={ICON_COLOR} />
+            <Text
+              className={`font-grotesk text-base flex-1 ${
+                form.registrationDatePart !== null ? 'text-neutral' : 'text-neutral/40'
+              }`}
+            >
+              {form.registrationDatePart !== null
+                ? formatDateLabel(form.registrationDatePart)
+                : 'No deadline'}
+            </Text>
+          </Pressable>
+          {form.registrationDatePart !== null ? (
+            <Pressable
+              onPress={() => form.setRegistrationDatePart(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Remove registration deadline"
+              hitSlop={8}
+              className="w-10 h-14 items-center justify-center"
+            >
+              <Ionicons name="close" size={18} color={ICON_COLOR} />
+            </Pressable>
+          ) : null}
+        </View>
+        <FieldError message={form.errors.registrationDeadline} />
+      </View>
 
-      {showRegTimePicker ? (
-        Platform.OS === 'ios' ? (
-          <AppBottomSheet visible onClose={() => setShowRegTimePicker(false)} title="Registration time">
-            <DateTimePicker
-              value={form.registrationTimePart}
-              mode="time"
-              display="spinner"
-              is24Hour
-              onChange={(event: DateTimePickerEvent, date?: Date) => {
-                if (event.type !== 'dismissed' && date !== undefined) form.setRegistrationTimePart(date);
-              }}
-            />
-          </AppBottomSheet>
-        ) : (
-          <DateTimePicker
-            value={form.registrationTimePart}
-            mode="time"
-            is24Hour
-            onChange={(event, date) => {
-              setShowRegTimePicker(false);
-              if (event.type !== 'dismissed' && date !== undefined) form.setRegistrationTimePart(date);
-            }}
-          />
-        )
-      ) : null}
+      <DateTimeSheetPicker
+        visible={showDeadlinePicker}
+        mode="date"
+        title="Registration closes"
+        value={form.registrationDatePart ?? today}
+        minimumDate={today}
+        onConfirm={form.setRegistrationDatePart}
+        onClose={() => setShowDeadlinePicker(false)}
+      />
     </View>
   );
 }

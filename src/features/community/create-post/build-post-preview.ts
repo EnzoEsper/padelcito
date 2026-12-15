@@ -1,39 +1,66 @@
 import type { PostSummary } from '@/features/community/use-posts';
 import type { CreatePostFormState } from '@/features/community/create-post/use-create-post-form';
+import { buildOrganizerContacts } from '@/features/community/create-post/create-post-organizers';
+import {
+  parseEntryFee,
+  resolveEventSchedule,
+  resolveRegistrationDeadline,
+} from '@/features/community/create-post/create-post-form-utils';
+import type { CommunityPostContactRow } from '@/features/community/post-display';
 import type { Database } from '@/types/database';
 
 type PublicProfileRow = Database['public']['Views']['public_profiles']['Row'];
 
-function combineDateAndTime(datePart: Date, timePart: Date): Date {
-  const combined = new Date(datePart);
-  combined.setHours(timePart.getHours(), timePart.getMinutes(), 0, 0);
-  return combined;
+const PREVIEW_ID = 'preview';
+
+type PreviewAuthorContact = {
+  phoneE164: string | null;
+  /** The author's own number is confirmed on submit when it is OTP-verified. */
+  verified: boolean;
+};
+
+function buildPreviewContacts(
+  form: CreatePostFormState,
+  authorContact: PreviewAuthorContact,
+  nowIso: string,
+): CommunityPostContactRow[] {
+  const result = buildOrganizerContacts(form.contacts, authorContact.phoneE164);
+  if (!result.ok) return [];
+
+  const savedConfirmedPhones = new Set(
+    form.contacts.extras.flatMap((extra) =>
+      extra.saved?.confirmed === true ? [extra.saved.phoneE164] : [],
+    ),
+  );
+
+  return result.contacts.map((contact, index) => {
+    const isAuthorPhone = contact.phone === authorContact.phoneE164;
+    return {
+      id: `${PREVIEW_ID}-contact-${index}`,
+      post_id: PREVIEW_ID,
+      position: index,
+      phone: contact.phone,
+      label: contact.label,
+      is_author_phone: isAuthorPhone,
+      confirmed_at:
+        (isAuthorPhone && authorContact.verified) || savedConfirmedPhones.has(contact.phone)
+          ? nowIso
+          : null,
+      confirmed_by: null,
+      created_at: nowIso,
+    };
+  });
 }
 
-function parseEntryFee(text: string): number | null {
-  const trimmed = text.trim();
-  if (trimmed.length === 0) return null;
-  const digits = trimmed.replace(/\D/g, '');
-  if (digits.length === 0) return null;
-  const value = Number.parseInt(digits, 10);
-  if (!Number.isFinite(value) || value < 0) return null;
-  return value;
-}
-
+/** Shapes the in-progress form as a stored post so the real card and page can render it. */
 export function buildPreviewPostSummary(
   form: CreatePostFormState,
   author: PublicProfileRow | null,
+  authorContact: PreviewAuthorContact,
 ): PostSummary {
-  let eventStart: string | null = null;
-  let eventEnd: string | null = null;
-
-  if (form.hasEventDate) {
-    eventStart = combineDateAndTime(form.datePart, form.timePart).toISOString();
-    if (form.hasEventEnd) {
-      eventEnd = combineDateAndTime(form.endDatePart, form.endTimePart).toISOString();
-    }
-  }
-
+  const nowIso = new Date().toISOString();
+  const schedule = resolveEventSchedule(form);
+  const registrationDeadline = resolveRegistrationDeadline(form.registrationDatePart, schedule);
   const entryFee = parseEntryFee(form.entryFeeText);
   const subtypeNote =
     form.subtype === 'other' && form.subtypeNote.trim().length > 0
@@ -41,8 +68,8 @@ export function buildPreviewPostSummary(
       : null;
 
   const divisions = form.divisions.map((division, index) => ({
-    id: `preview-${index}`,
-    post_id: 'preview',
+    id: `${PREVIEW_ID}-division-${index}`,
+    post_id: PREVIEW_ID,
     position: index,
     gender: division.gender,
     category_min: division.category_min,
@@ -54,16 +81,24 @@ export function buildPreviewPostSummary(
   }));
 
   return {
-    id: 'preview',
+    id: PREVIEW_ID,
     author_id: author?.id ?? '',
+    bump_count: 0,
+    bumped_at: null,
+    edited_at: null,
+    feed_ranked_at: null,
+    review_reason: 'new',
+    review_requests_in_window: 0,
+    review_requests_window_start: null,
     contact_phone: null,
     contact_verified_at: null,
-    created_at: new Date().toISOString(),
+    created_at: nowIso,
     description: form.description.trim().length > 0 ? form.description.trim() : null,
     details: {},
     entry_fee: entryFee,
-    event_end: eventEnd,
-    event_start: eventStart,
+    event_end: schedule.eventEnd?.toISOString() ?? null,
+    event_start: schedule.eventStart?.toISOString() ?? null,
+    event_start_has_time: schedule.hasTime,
     fee_unit: entryFee !== null ? form.feeUnit : null,
     formatted_address: form.formattedAddress,
     golden_point: form.goldenPoint,
@@ -71,9 +106,7 @@ export function buildPreviewPostSummary(
     image_path: null,
     location: null,
     published_at: null,
-    registration_deadline: form.hasRegistrationDeadline
-      ? combineDateAndTime(form.registrationDatePart, form.registrationTimePart).toISOString()
-      : null,
+    registration_deadline: registrationDeadline?.toISOString() ?? null,
     rejection_reason: null,
     report_count: 0,
     reviewed_at: null,
@@ -88,11 +121,11 @@ export function buildPreviewPostSummary(
     tags: form.tags,
     title: form.title.trim().length > 0 ? form.title.trim() : 'Untitled event',
     type: form.type,
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
     venue_name: form.venueName.trim().length > 0 ? form.venueName.trim() : null,
     author,
     sport: null,
     divisions,
-    contacts: [],
+    contacts: buildPreviewContacts(form, authorContact, nowIso),
   };
 }

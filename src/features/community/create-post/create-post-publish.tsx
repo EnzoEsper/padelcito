@@ -10,17 +10,20 @@ import {
   useCreatePost,
   useProfileContactGate,
 } from '@/features/community/use-posts';
-import { buildMyPostsRoute } from '@/features/community/post-display';
+import { buildMyPostsRoute, buildPostDetailRoute } from '@/features/community/post-display';
+import {
+  COMMUNITY_HOME_HREF,
+  hrefWithReturn,
+  useOptionalReturnHref,
+} from '@/lib/app-navigation';
 import { usePhoneVerification } from '@/features/profile/phone-verification-provider';
 import { uploadPostImage } from '@/lib/post-storage';
-import type { useCreatePostForm } from '@/features/community/create-post/use-create-post-form';
+import type { CreatePostForm } from '@/features/community/create-post/use-create-post-form';
 import type { CreatePostValidationFailure } from '@/features/community/create-post/create-post-validation';
-import { validationSectionToPanel } from '@/features/community/create-post/create-post-form-summaries';
-
-type Form = ReturnType<typeof useCreatePostForm>;
 
 type CreatePostPublishButtonProps = {
-  form: Form;
+  form: CreatePostForm;
+  /** Called when the form no longer validates, after its errors were shown on the fields. */
   onValidationFailed?: (failure: CreatePostValidationFailure) => void;
 };
 
@@ -29,6 +32,7 @@ export function CreatePostPublishButton({
   onValidationFailed,
 }: CreatePostPublishButtonProps) {
   const router = useRouter();
+  const optionalReturnHref = useOptionalReturnHref();
   const createPost = useCreatePost();
   const attachPostImage = useAttachPostImage();
   const contactGate = useProfileContactGate();
@@ -47,12 +51,11 @@ export function CreatePostPublishButton({
 
     const result = form.buildSubmitInput();
     if (!result.ok) {
-      const panel = validationSectionToPanel(result.section);
-      if (panel !== null) {
-        form.expandPanel(panel);
+      if (onValidationFailed !== undefined) {
+        onValidationFailed(result);
+      } else {
+        appAlert('Cannot publish', result.message);
       }
-      onValidationFailed?.(result);
-      appAlert('Cannot publish', result.message);
       return;
     }
 
@@ -105,6 +108,7 @@ export function CreatePostPublishButton({
         coords: result.input.coords,
         eventStart: result.input.eventStart,
         eventEnd: result.input.eventEnd,
+        eventStartHasTime: result.input.eventStartHasTime,
         contacts: result.input.contacts,
       });
 
@@ -122,12 +126,18 @@ export function CreatePostPublishButton({
         await attachPostImage.mutateAsync({ postId, imagePath });
       }
 
-      form.reset();
-
+      // Leave the flow first and keep the form as it is: clearing it here would re-render the
+      // step screens with empty state behind the confirmation. The next entry starts fresh.
+      form.markSubmitted();
+      if (router.canDismiss()) {
+        router.dismissAll();
+      }
+      router.replace(
+        hrefWithReturn(buildPostDetailRoute(postId), optionalReturnHref ?? COMMUNITY_HOME_HREF),
+      );
       appAlert(
-        'Submitted for review',
-        'Your post was sent to moderation. You will be notified when it is approved.',
-        [{ text: 'OK', onPress: () => router.replace(`/(app)/post-detail?id=${postId}`) }],
+        'Sent for review',
+        'A moderator will check your event. You will get a notification as soon as it is published.',
       );
     } catch (error) {
       logger.error('publish post failed', error);
@@ -176,7 +186,7 @@ export function CreatePostPublishButton({
       style={{ opacity: isSubmitting || publishBlocked ? 0.7 : 1 }}
     >
       <Text className="font-grotesk text-base font-bold text-neutral">
-        {isSubmitting ? 'Submitting…' : 'Submit for review'}
+        {isSubmitting ? 'Sending…' : 'Submit for review'}
       </Text>
     </Pressable>
   );

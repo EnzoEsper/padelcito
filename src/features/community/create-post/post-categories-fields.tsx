@@ -2,327 +2,397 @@ import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBottomSheet } from '@/components/app-bottom-sheet';
 import { Pressable, View, Text, TextInput } from '@/tw';
-import { SectionLabel } from '@/features/matches/create-match/components/section-label';
 import { CategoryRangePicker } from '@/features/matches/create-match/components/category-range-picker';
+import { SegmentedControl } from '@/features/matches/create-match/components/segmented-control';
 import {
   DIVISION_GENDER_LABELS,
-  DIVISION_REQUIRED_TYPES,
   formatDivision,
   normalizeCommunityPostDivision,
-  scoringAllowedForType,
   type CommunityPostDivisionGender,
   type CommunityPostDivisionInput,
 } from '@/features/community/post-display';
-import { PostEventRulesFields } from '@/features/community/create-post/post-event-rules-fields';
-import { CollapsibleFormSection } from '@/features/community/create-post/components/collapsible-form-section';
-import { summarizeFormatRulesPanel } from '@/features/community/create-post/create-post-form-summaries';
-import type { useCreatePostForm } from '@/features/community/create-post/use-create-post-form';
-import { PADEL_CATEGORY_MAX, PADEL_CATEGORY_MIN } from '@/lib/padel-category';
+import {
+  FieldError,
+  FieldLabel,
+  FORM_PLACEHOLDER_COLOR,
+  FORM_WARNING_COLOR,
+  inputClassName,
+} from '@/features/community/create-post/components/form-field';
+import {
+  DIVISION_LABEL_MAX_LENGTH,
+  DIVISION_SUM_MAX,
+  DIVISION_SUM_MIN,
+  findDivisionConflict,
+  validateDivisionFields,
+} from '@/features/community/create-post/division-validation';
+import { MAX_DIVISIONS } from '@/features/community/create-post/create-post-validation';
+import type { CreatePostForm } from '@/features/community/create-post/use-create-post-form';
 
-const PLACEHOLDER_COLOR = 'rgba(228,228,228,0.20)';
+const GENDER_OPTIONS: CommunityPostDivisionGender[] = ['male', 'female', 'mixed', 'open'];
+const DEFAULT_CATEGORY = 7;
+const DEFAULT_SUM = 12;
 
-type Form = ReturnType<typeof useCreatePostForm>;
+type BandMode = 'range' | 'sum';
 
-function emptyDivision(forceSuma: boolean): CommunityPostDivisionInput {
+function emptyDivision(): CommunityPostDivisionInput {
   return {
     gender: 'open',
-    category_max: forceSuma ? null : 7,
-    category_min: forceSuma ? null : 7,
-    category_sum: forceSuma ? 12 : null,
+    category_max: DEFAULT_CATEGORY,
+    category_min: DEFAULT_CATEGORY,
+    category_sum: null,
     age_min: null,
     age_max: null,
     label: null,
   };
 }
 
-const GENDER_OPTIONS: CommunityPostDivisionGender[] = ['male', 'female', 'mixed', 'open'];
+function parseSmallInt(text: string): number | null {
+  const parsed = Number.parseInt(text.replace(/\D/g, ''), 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 
 type DivisionEditorProps = {
   division: CommunityPostDivisionInput;
-  forceSuma: boolean;
   onChange: (division: CommunityPostDivisionInput) => void;
 };
 
-function DivisionEditor({ division, forceSuma, onChange }: DivisionEditorProps) {
-  const [useSuma, setUseSuma] = useState(forceSuma || division.category_sum !== null);
+function DivisionEditor({ division, onChange }: DivisionEditorProps) {
+  const [mode, setMode] = useState<BandMode>(division.category_sum !== null ? 'sum' : 'range');
+  // Remember each mode's value so toggling back and forth does not lose it.
+  const [rangeMemory, setRangeMemory] = useState({
+    max: division.category_max ?? DEFAULT_CATEGORY,
+    min: division.category_min ?? DEFAULT_CATEGORY,
+  });
+  const [sumText, setSumText] = useState(
+    division.category_sum !== null ? String(division.category_sum) : String(DEFAULT_SUM),
+  );
+  const [showExtras, setShowExtras] = useState(
+    division.age_min !== null || division.age_max !== null || division.label !== null,
+  );
+
+  function switchMode(next: BandMode): void {
+    setMode(next);
+    if (next === 'sum') {
+      onChange({
+        ...division,
+        category_sum: parseSmallInt(sumText),
+        category_max: null,
+        category_min: null,
+      });
+      return;
+    }
+    onChange({
+      ...division,
+      category_sum: null,
+      category_max: rangeMemory.max,
+      category_min: rangeMemory.min,
+    });
+  }
 
   return (
-    <View className="gap-4">
+    <View className="gap-5">
       <View>
-        <SectionLabel>Gender</SectionLabel>
-        <View className="flex-row flex-wrap gap-2">
-          {GENDER_OPTIONS.map((gender) => {
-            const active = division.gender === gender;
-            return (
-              <Pressable
-                key={gender}
-                onPress={() => onChange({ ...division, gender })}
-                className={`px-3 py-2 rounded-xl border ${active ? 'bg-primary border-primary-hi' : 'bg-surface-1 border-neutral/10'}`}
-              >
-                <Text className={`font-grotesk text-sm font-semibold ${active ? 'text-neutral' : 'text-neutral/55'}`}>
-                  {DIVISION_GENDER_LABELS[gender]}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <FieldLabel>Gender</FieldLabel>
+        <SegmentedControl
+          options={GENDER_OPTIONS.map((gender) => ({
+            value: gender,
+            label: DIVISION_GENDER_LABELS[gender],
+          }))}
+          value={division.gender}
+          onChange={(gender) => onChange({ ...division, gender })}
+        />
       </View>
 
       <View>
-        <SectionLabel>Category band</SectionLabel>
-        {forceSuma ? (
-          <TextInput
-            value={division.category_sum !== null ? String(division.category_sum) : ''}
-            onChangeText={(text) => {
-              const parsed = Number.parseInt(text.replace(/\D/g, ''), 10);
-              onChange(
-                normalizeCommunityPostDivision({
-                  ...division,
-                  category_sum: Number.isFinite(parsed) ? parsed : null,
-                }),
-              );
-            }}
-            keyboardType="number-pad"
-            placeholder="12"
-            placeholderTextColor={PLACEHOLDER_COLOR}
-            className="h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
+        <FieldLabel>Level</FieldLabel>
+        <View className="mb-3">
+          <SegmentedControl
+            options={[
+              { value: 'range' as const, label: 'Category' },
+              { value: 'sum' as const, label: 'Sum of pair' },
+            ]}
+            value={mode}
+            onChange={switchMode}
           />
-        ) : (
-          <>
-            <View className="flex-row gap-2 mb-3">
-              <Pressable
-                onPress={() => {
-                  setUseSuma(false);
-                  onChange(
-                    normalizeCommunityPostDivision({
-                      ...division,
-                      category_sum: null,
-                      category_max: division.category_max ?? 7,
-                      category_min: division.category_min ?? 7,
-                    }),
-                  );
-                }}
-                className={`px-3 py-2 rounded-xl border ${!useSuma ? 'bg-primary border-primary-hi' : 'bg-surface-1 border-neutral/10'}`}
-              >
-                <Text className="font-grotesk text-sm font-semibold text-neutral/80">Range</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setUseSuma(true);
-                  onChange(
-                    normalizeCommunityPostDivision({
-                      ...division,
-                      category_sum: division.category_sum ?? 12,
-                    }),
-                  );
-                }}
-                className={`px-3 py-2 rounded-xl border ${useSuma ? 'bg-primary border-primary-hi' : 'bg-surface-1 border-neutral/10'}`}
-              >
-                <Text className="font-grotesk text-sm font-semibold text-neutral/80">Sum</Text>
-              </Pressable>
-            </View>
+        </View>
 
-            {useSuma ? (
-              <TextInput
-                value={division.category_sum !== null ? String(division.category_sum) : ''}
-                onChangeText={(text) => {
-                  const parsed = Number.parseInt(text.replace(/\D/g, ''), 10);
-                  onChange(
-                    normalizeCommunityPostDivision({
-                      ...division,
-                      category_sum: Number.isFinite(parsed) ? parsed : null,
-                    }),
-                  );
-                }}
-                keyboardType="number-pad"
-                placeholder="12"
-                placeholderTextColor={PLACEHOLDER_COLOR}
-                className="h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
-              />
-            ) : (
-              <CategoryRangePicker
-                categoryMax={division.category_max ?? PADEL_CATEGORY_MAX}
-                categoryMin={division.category_min ?? PADEL_CATEGORY_MIN}
-                onChange={(categoryMax, categoryMin) =>
-                  onChange(
-                    normalizeCommunityPostDivision({
-                      ...division,
-                      category_max: categoryMax,
-                      category_min: categoryMin,
-                    }),
-                  )
-                }
-              />
-            )}
+        {mode === 'sum' ? (
+          <>
+            <TextInput
+              value={sumText}
+              onChangeText={(text) => {
+                const digits = text.replace(/\D/g, '').slice(0, 2);
+                setSumText(digits);
+                onChange({ ...division, category_sum: parseSmallInt(digits) });
+              }}
+              keyboardType="number-pad"
+              placeholder={String(DEFAULT_SUM)}
+              placeholderTextColor={FORM_PLACEHOLDER_COLOR}
+              accessibilityLabel="Sum of both players' categories"
+              className={inputClassName(false, 'h-14 px-4 font-grotesk text-base text-neutral')}
+            />
+            <Text className="font-grotesk text-xs text-neutral/45 mt-2 leading-[17px]">
+              Both players&apos; categories added together, {DIVISION_SUM_MIN}–{DIVISION_SUM_MAX}{' '}
+              (e.g. a 6th and a 7th make Sum 13).
+            </Text>
           </>
+        ) : (
+          <CategoryRangePicker
+            categoryMax={division.category_max ?? rangeMemory.max}
+            categoryMin={division.category_min ?? rangeMemory.min}
+            onChange={(categoryMax, categoryMin) => {
+              const normalized = normalizeCommunityPostDivision({
+                ...division,
+                category_sum: null,
+                category_max: categoryMax,
+                category_min: categoryMin,
+              });
+              setRangeMemory({
+                max: normalized.category_max ?? categoryMax,
+                min: normalized.category_min ?? categoryMin,
+              });
+              onChange(normalized);
+            }}
+          />
         )}
       </View>
 
-      <View>
-        <SectionLabel>Age bracket (optional)</SectionLabel>
-        <View className="flex-row gap-2">
-          <TextInput
-            value={division.age_min !== null ? String(division.age_min) : ''}
-            onChangeText={(text) => {
-              const parsed = Number.parseInt(text.replace(/\D/g, ''), 10);
-              onChange({
-                ...division,
-                age_min: Number.isFinite(parsed) ? parsed : null,
-              });
-            }}
-            keyboardType="number-pad"
-            placeholder="+40 min"
-            placeholderTextColor={PLACEHOLDER_COLOR}
-            className="flex-1 h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
-          />
-          <TextInput
-            value={division.age_max !== null ? String(division.age_max) : ''}
-            onChangeText={(text) => {
-              const parsed = Number.parseInt(text.replace(/\D/g, ''), 10);
-              onChange({
-                ...division,
-                age_max: Number.isFinite(parsed) ? parsed : null,
-              });
-            }}
-            keyboardType="number-pad"
-            placeholder="Sub-14 max"
-            placeholderTextColor={PLACEHOLDER_COLOR}
-            className="flex-1 h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
-          />
-        </View>
-      </View>
+      {showExtras ? (
+        <>
+          <View>
+            <FieldLabel hint="Optional">Age bracket</FieldLabel>
+            <View className="flex-row gap-2.5">
+              <TextInput
+                value={division.age_min !== null ? String(division.age_min) : ''}
+                onChangeText={(text) => onChange({ ...division, age_min: parseSmallInt(text) })}
+                keyboardType="number-pad"
+                maxLength={2}
+                placeholder="From (e.g. 40)"
+                placeholderTextColor={FORM_PLACEHOLDER_COLOR}
+                accessibilityLabel="Minimum age"
+                className={inputClassName(
+                  false,
+                  'flex-1 h-14 px-4 font-grotesk text-base text-neutral',
+                )}
+              />
+              <TextInput
+                value={division.age_max !== null ? String(division.age_max) : ''}
+                onChangeText={(text) => onChange({ ...division, age_max: parseSmallInt(text) })}
+                keyboardType="number-pad"
+                maxLength={2}
+                placeholder="Up to (e.g. 14)"
+                placeholderTextColor={FORM_PLACEHOLDER_COLOR}
+                accessibilityLabel="Maximum age"
+                className={inputClassName(
+                  false,
+                  'flex-1 h-14 px-4 font-grotesk text-base text-neutral',
+                )}
+              />
+            </View>
+          </View>
 
-      <View>
-        <SectionLabel>Custom label (optional)</SectionLabel>
-        <TextInput
-          value={division.label ?? ''}
-          onChangeText={(text) => onChange({ ...division, label: text.trim().length > 0 ? text : null })}
-          placeholder="Beginners"
-          placeholderTextColor={PLACEHOLDER_COLOR}
-          className="h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
-        />
-      </View>
+          <View>
+            <FieldLabel hint="Optional">Custom name</FieldLabel>
+            <TextInput
+              value={division.label ?? ''}
+              onChangeText={(text) =>
+                onChange({ ...division, label: text.trim().length > 0 ? text : null })
+              }
+              maxLength={DIVISION_LABEL_MAX_LENGTH}
+              placeholder="e.g. Beginners"
+              placeholderTextColor={FORM_PLACEHOLDER_COLOR}
+              className={inputClassName(false, 'h-14 px-4 font-grotesk text-base text-neutral')}
+            />
+          </View>
+        </>
+      ) : (
+        <Pressable
+          onPress={() => setShowExtras(true)}
+          accessibilityRole="button"
+          className="flex-row items-center gap-1.5 self-start"
+          hitSlop={8}
+        >
+          <Ionicons name="add" size={16} color="rgba(228,228,228,0.60)" />
+          <Text className="font-grotesk text-sm font-semibold text-neutral/60">
+            Age bracket or custom name
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
 type PostCategoriesFieldsProps = {
-  form: Form;
+  form: CreatePostForm;
+  required: boolean;
 };
 
-export function PostCategoriesFields({ form }: PostCategoriesFieldsProps) {
-  const [divisionSheetOpen, setDivisionSheetOpen] = useState(false);
-  const [editingDivisionIndex, setEditingDivisionIndex] = useState<number | null>(null);
-  const [draftDivision, setDraftDivision] = useState<CommunityPostDivisionInput>(emptyDivision(false));
+export function PostCategoriesFields({ form, required }: PostCategoriesFieldsProps) {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [draft, setDraft] = useState<CommunityPostDivisionInput>(emptyDivision);
+  // Bumped per open so the editor re-seeds its local mode/memory state.
+  const [editorSession, setEditorSession] = useState(0);
 
-  const required = DIVISION_REQUIRED_TYPES.includes(form.type);
-  const allowsScoring = scoringAllowedForType(form.type);
+  const fieldError = sheetOpen ? validateDivisionFields(draft) : null;
+  const conflict = sheetOpen
+    ? findDivisionConflict(draft, form.divisions, editingIndex)
+    : ({ kind: 'none' } as const);
+  const conflictingLabel =
+    conflict.kind !== 'none' ? formatDivision(form.divisions[conflict.index]) : null;
+  const blocked = fieldError !== null || conflict.kind === 'duplicate';
+  const atLimit = form.divisions.length >= MAX_DIVISIONS;
 
-  const rulesSummary = summarizeFormatRulesPanel({
-    description: form.description,
-    divisionsCount: form.divisions.length,
-    entryFeeText: form.entryFeeText,
-    feeUnit: form.feeUnit,
-    hasRegistrationDeadline: form.hasRegistrationDeadline,
-    tags: form.tags,
-    scoringFormat: form.scoringFormat,
-    type: form.type,
-    rulesNote: form.rulesNote,
-  });
-
-  function openAddDivision(): void {
-    setEditingDivisionIndex(null);
-    setDraftDivision(emptyDivision(false));
-    setDivisionSheetOpen(true);
+  function openEditor(index: number | null): void {
+    const base = index !== null ? form.divisions[index] : undefined;
+    // New rows start from the last category's gender, the common case when listing several.
+    const last = form.divisions[form.divisions.length - 1];
+    setEditingIndex(index);
+    setDraft(base ?? { ...emptyDivision(), gender: last?.gender ?? 'open' });
+    setEditorSession((value) => value + 1);
+    setSheetOpen(true);
   }
 
-  function openEditDivision(index: number): void {
-    setEditingDivisionIndex(index);
-    setDraftDivision(form.divisions[index] ?? emptyDivision(false));
-    setDivisionSheetOpen(true);
-  }
-
-  function saveDivision(): void {
-    if (form.divisions.length >= 12 && editingDivisionIndex === null) return;
-    const normalized = normalizeCommunityPostDivision(draftDivision);
+  function saveDraft(): void {
+    if (blocked) return;
+    if (editingIndex === null && atLimit) return;
+    const normalized = normalizeCommunityPostDivision({
+      ...draft,
+      label: draft.label !== null ? draft.label.trim() : null,
+    });
     const next = [...form.divisions];
-    if (editingDivisionIndex === null) {
+    if (editingIndex === null) {
       next.push(normalized);
     } else {
-      next[editingDivisionIndex] = normalized;
+      next[editingIndex] = normalized;
     }
     form.setDivisions(next);
-    setDivisionSheetOpen(false);
+    setSheetOpen(false);
   }
 
   function removeDivision(index: number): void {
     form.setDivisions(form.divisions.filter((_, i) => i !== index));
   }
 
-  return (
-    <>
-      <View>
-        <View className="flex-row items-center justify-between mb-2">
-          <SectionLabel>Categories</SectionLabel>
-          <View
-            className={`px-2 py-0.5 rounded-md ${required ? 'bg-primary/20' : 'bg-neutral/10'}`}
-          >
-            <Text className="font-mono text-[9px] uppercase tracking-wider text-neutral/60">
-              {required ? 'Required' : 'Optional'}
-            </Text>
-          </View>
-        </View>
-        {!required && form.divisions.length === 0 ? (
-          <Text className="font-grotesk text-sm text-neutral/50 mb-2">
-            Leave empty to show &quot;All levels&quot; on the post.
-          </Text>
-        ) : null}
-        {form.divisions.length > 0 ? (
-          <View className="gap-2 mb-3">
-            {form.divisions.map((division, index) => (
-              <View
-                key={`division-${index}`}
-                className="rounded-xl bg-surface-1 border border-neutral/10 px-3 py-3 flex-row items-center gap-2"
-              >
-                <Pressable onPress={() => openEditDivision(index)} className="flex-1">
-                  <Text className="font-grotesk text-sm text-neutral">{formatDivision(division)}</Text>
-                </Pressable>
-                <Pressable onPress={() => removeDivision(index)} accessibilityLabel="Remove category">
-                  <Ionicons name="close-circle" size={20} color="rgba(228,228,228,0.45)" />
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        {form.divisions.length < 12 ? (
-          <Pressable
-            onPress={openAddDivision}
-            className="h-12 rounded-xl border border-dashed border-neutral/20 items-center justify-center"
-          >
-            <Text className="font-grotesk text-sm font-semibold text-neutral/55">Add category</Text>
-          </Pressable>
-        ) : null}
-      </View>
+  const saveLabel =
+    conflict.kind === 'overlap'
+      ? editingIndex === null
+        ? 'Add anyway'
+        : 'Save anyway'
+      : editingIndex === null
+        ? 'Add category'
+        : 'Save category';
 
-      {allowsScoring ? (
-        <CollapsibleFormSection
-          sectionLabel="Optional"
-          title="Match rules"
-          subtitle={rulesSummary}
-          icon="tennisball-outline"
-          expanded={form.rulesExpanded}
-          onToggle={() => form.setRulesExpanded(!form.rulesExpanded)}
-        >
-          <PostEventRulesFields form={form} />
-        </CollapsibleFormSection>
+  return (
+    <View>
+      <FieldLabel
+        required={required}
+        hint={required ? undefined : form.divisions.length === 0 ? 'All levels' : 'Optional'}
+      >
+        Categories
+      </FieldLabel>
+
+      {form.divisions.length > 0 ? (
+        <View className="flex-row flex-wrap gap-2 mb-2.5">
+          {form.divisions.map((division, index) => (
+            <View
+              key={`${index}-${formatDivision(division)}`}
+              className="flex-row items-center rounded-xl bg-surface-2 border border-neutral/10 pl-3"
+            >
+              <Pressable
+                onPress={() => openEditor(index)}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${formatDivision(division)}`}
+                className="py-2.5 pr-1"
+              >
+                <Text className="font-grotesk text-sm font-semibold text-neutral">
+                  {formatDivision(division)}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => removeDivision(index)}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${formatDivision(division)}`}
+                hitSlop={6}
+                className="px-2.5 py-2.5"
+              >
+                <Ionicons name="close" size={15} color="rgba(228,228,228,0.50)" />
+              </Pressable>
+            </View>
+          ))}
+        </View>
       ) : null}
 
-      <AppBottomSheet visible={divisionSheetOpen} onClose={() => setDivisionSheetOpen(false)} title="Category">
-        <DivisionEditor division={draftDivision} forceSuma={false} onChange={setDraftDivision} />
-        <Pressable onPress={saveDivision} className="mt-6 h-12 rounded-xl bg-primary items-center justify-center">
-          <Text className="font-grotesk text-base font-bold text-neutral">Save category</Text>
+      {!atLimit ? (
+        <Pressable
+          onPress={() => openEditor(null)}
+          accessibilityRole="button"
+          className={`h-12 rounded-xl border border-dashed flex-row items-center justify-center gap-1.5 ${
+            form.errors.divisions !== undefined ? 'border-[#E8706F]' : 'border-neutral/20'
+          }`}
+        >
+          <Ionicons name="add" size={18} color="rgba(228,228,228,0.60)" />
+          <Text className="font-grotesk text-sm font-semibold text-neutral/60">
+            {form.divisions.length === 0 ? 'Add category' : 'Add another'}
+          </Text>
         </Pressable>
+      ) : (
+        <Text className="font-grotesk text-xs text-neutral/45">
+          Maximum of {MAX_DIVISIONS} categories reached.
+        </Text>
+      )}
+      <FieldError message={form.errors.divisions} />
+
+      <AppBottomSheet
+        visible={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title={editingIndex === null ? 'New category' : 'Edit category'}
+        showClose
+        maxHeight="78%"
+        keyboardAware
+        footer={
+          <View className="gap-2.5">
+            {fieldError !== null ? <FieldError message={fieldError} /> : null}
+            {fieldError === null && conflict.kind === 'duplicate' ? (
+              <FieldError
+                message={`${conflictingLabel ?? 'This category'} is already on the list. Change the gender, level or age bracket.`}
+              />
+            ) : null}
+            {fieldError === null && conflict.kind === 'overlap' ? (
+              <View className="flex-row items-start gap-1.5">
+                <Ionicons
+                  name="warning-outline"
+                  size={14}
+                  color={FORM_WARNING_COLOR}
+                  style={{ marginTop: 2 }}
+                />
+                <Text className="font-grotesk text-[13px] leading-[18px] text-warning flex-1">
+                  Overlaps with {conflictingLabel}. Players at the shared level could enter either
+                  one. Keep it only if that is intended.
+                </Text>
+              </View>
+            ) : null}
+            <Pressable
+              onPress={saveDraft}
+              disabled={blocked}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: blocked }}
+              className={`h-12 rounded-xl items-center justify-center border ${
+                conflict.kind === 'overlap' && !blocked
+                  ? 'bg-surface-3 border-neutral/15'
+                  : 'bg-primary border-primary-hi'
+              }`}
+              style={{ opacity: blocked ? 0.45 : 1 }}
+            >
+              <Text className="font-grotesk text-base font-bold text-neutral">{saveLabel}</Text>
+            </Pressable>
+          </View>
+        }
+      >
+        <DivisionEditor key={editorSession} division={draft} onChange={setDraft} />
+        {/* Keeps the last field clear of the pinned footer. */}
+        <View className="h-36" />
       </AppBottomSheet>
-    </>
+    </View>
   );
 }

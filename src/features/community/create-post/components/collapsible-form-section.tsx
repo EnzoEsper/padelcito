@@ -1,62 +1,80 @@
 import type { ReactNode } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { LayoutAnimation, Platform, UIManager } from 'react-native';
 import { Pressable, View, Text } from '@/tw';
-import { SectionLabel } from '@/features/matches/create-match/components/section-label';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental !== undefined) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 type CollapsibleFormSectionProps = {
-  sectionLabel: string;
   title: string;
-  subtitle: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  /** Live summary of what the section holds; shown while collapsed. */
+  summary: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  /** True when the organizer already entered something here. */
+  filled: boolean;
+  hasError?: boolean;
   expanded: boolean;
   onToggle: () => void;
   children: ReactNode;
 };
 
+/**
+ * Optional section row. It expands in place without a layout animation, which avoids the
+ * background flash the animated version produced on Android.
+ */
 export function CollapsibleFormSection({
-  sectionLabel,
   title,
-  subtitle,
-  icon = 'options-outline',
+  summary,
+  icon,
+  filled,
+  hasError = false,
   expanded,
   onToggle,
   children,
 }: CollapsibleFormSectionProps) {
-  function handleToggle(): void {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    onToggle();
-  }
+  const borderClass = hasError ? 'border-[#E8706F]' : 'border-neutral/10';
 
   return (
-    <View>
-      <SectionLabel>{sectionLabel}</SectionLabel>
+    <View className={`rounded-2xl bg-surface-1 border ${borderClass} overflow-hidden`}>
       <Pressable
-        onPress={handleToggle}
-        className="rounded-xl bg-surface-1 border border-neutral/10 px-4 py-4 flex-row items-center gap-3"
+        onPress={onToggle}
+        className="px-4 py-3.5 flex-row items-center gap-3"
         accessibilityRole="button"
         accessibilityState={{ expanded }}
+        accessibilityLabel={`${title}. ${summary}`}
       >
-        <View className="w-10 h-10 rounded-xl bg-surface-3 items-center justify-center">
-          <Ionicons name={icon} size={20} color="rgba(228,228,228,0.60)" />
+        <View
+          className={`w-9 h-9 rounded-xl items-center justify-center ${
+            filled ? 'bg-primary/45' : 'bg-surface-3'
+          }`}
+        >
+          <Ionicons
+            name={icon}
+            size={18}
+            color={filled ? '#E4E4E4' : 'rgba(228,228,228,0.55)'}
+          />
         </View>
         <View className="flex-1">
-          <Text className="font-grotesk text-base font-semibold text-neutral">{title}</Text>
-          <Text className="font-grotesk text-xs text-neutral/60 mt-0.5" numberOfLines={2}>
-            {subtitle}
-          </Text>
+          <Text className="font-grotesk text-[15px] font-semibold text-neutral">{title}</Text>
+          {!expanded ? (
+            <Text
+              className={`font-grotesk text-[13px] mt-0.5 ${
+                filled ? 'text-neutral/70' : 'text-neutral/45'
+              }`}
+              numberOfLines={1}
+            >
+              {summary}
+            </Text>
+          ) : null}
         </View>
         <Ionicons
-          name={expanded ? 'chevron-up' : 'chevron-down'}
+          name={expanded ? 'chevron-up' : filled ? 'create-outline' : 'add'}
           size={18}
-          color="rgba(228,228,228,0.38)"
+          color="rgba(228,228,228,0.45)"
         />
       </Pressable>
-      {expanded ? <View className="mt-3 gap-5">{children}</View> : null}
+      {expanded ? (
+        <View className="px-4 pb-4 pt-1 border-t border-neutral/10">
+          <View className="pt-4">{children}</View>
+        </View>
+      ) : null}
     </View>
   );
 }

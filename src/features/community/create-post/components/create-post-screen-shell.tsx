@@ -7,7 +7,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useReturnAwareBack } from '@/lib/app-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, View } from '@/tw';
@@ -19,6 +19,8 @@ import {
 type CreatePostScreenShellProps = {
   children: ReactNode;
   footer?: ReactNode;
+  /** Overrides the default back behaviour (e.g. to confirm discarding the form). */
+  onBack?: () => void;
   scrollRef?: React.RefObject<ScrollView | null>;
   onScrollContentLayout?: (event: LayoutChangeEvent) => void;
 };
@@ -26,11 +28,12 @@ type CreatePostScreenShellProps = {
 export function CreatePostScreenShell({
   children,
   footer,
+  onBack,
   scrollRef,
   onScrollContentLayout,
 }: CreatePostScreenShellProps) {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
+  const goBack = useReturnAwareBack();
   const headerTop = insets.top + 16;
   const scrollBottomInset = footer !== undefined ? 112 + insets.bottom : insets.bottom + 24;
 
@@ -40,7 +43,7 @@ export function CreatePostScreenShell({
       style={styles.root}
     >
       <Pressable
-        onPress={() => router.back()}
+        onPress={onBack ?? goBack}
         style={[styles.backButton, { top: headerTop, left: CREATE_POST_SCREEN_PADDING }]}
         className="rounded-xl bg-surface-1 border border-neutral/10 items-center justify-center"
         accessibilityRole="button"

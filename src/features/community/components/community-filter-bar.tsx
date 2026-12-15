@@ -10,13 +10,22 @@ import type { Database } from '@/types/database';
 type CommunityPostType = Database['public']['Enums']['community_post_type'];
 export type CommunityFeedMode = 'nearby' | 'all';
 export type CommunityTypeFilter = CommunityPostType | 'all';
+/** `default`: closest (nearby) or soonest (all events). `recent`: latest publish or renewal. */
+export type CommunityFeedSort = 'default' | 'recent';
 
 type FilterOption<T extends string> = {
   value: T;
   label: string;
 };
 
-type FilterGroupId = 'scope' | 'type';
+type FilterGroupId = 'scope' | 'sort' | 'type';
+
+function sortOptions(feedMode: CommunityFeedMode): FilterOption<CommunityFeedSort>[] {
+  return [
+    { value: 'default', label: feedMode === 'nearby' ? 'Closest' : 'Soonest' },
+    { value: 'recent', label: 'Recently posted' },
+  ];
+}
 
 const C = {
   surface1: '#141417',
@@ -155,15 +164,19 @@ function FilterGroupChips<T extends string>({
 function AllFiltersSheet({
   visible,
   feedMode,
+  sort,
   typeFilter,
   onFeedModeChange,
+  onSortChange,
   onTypeFilterChange,
   onClose,
 }: {
   visible: boolean;
   feedMode: CommunityFeedMode;
+  sort: CommunityFeedSort;
   typeFilter: CommunityTypeFilter;
   onFeedModeChange: (value: CommunityFeedMode) => void;
+  onSortChange: (value: CommunityFeedSort) => void;
   onTypeFilterChange: (value: CommunityTypeFilter) => void;
   onClose: () => void;
 }) {
@@ -174,6 +187,14 @@ function AllFiltersSheet({
         options={FEED_MODE_OPTIONS}
         value={feedMode}
         onChange={onFeedModeChange}
+      />
+
+      <FilterSheetChipSection
+        label="Sort by"
+        options={sortOptions(feedMode)}
+        value={sort}
+        onChange={onSortChange}
+        spaced
       />
 
       <FilterSheetChipSection
@@ -189,19 +210,23 @@ function AllFiltersSheet({
 
 export function CommunityFilterBar({
   feedMode,
+  sort,
   typeFilter,
   onFeedModeChange,
+  onSortChange,
   onTypeFilterChange,
 }: {
   feedMode: CommunityFeedMode;
+  sort: CommunityFeedSort;
   typeFilter: CommunityTypeFilter;
   onFeedModeChange: (value: CommunityFeedMode) => void;
+  onSortChange: (value: CommunityFeedSort) => void;
   onTypeFilterChange: (value: CommunityTypeFilter) => void;
 }) {
   const [allFiltersOpen, setAllFiltersOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState<FilterGroupId | null>(null);
 
-  const hasActiveFilters = feedMode !== 'nearby' || typeFilter !== 'all';
+  const hasActiveFilters = feedMode !== 'nearby' || sort !== 'default' || typeFilter !== 'all';
 
   function openGroupSheet(groupId: FilterGroupId): void {
     setOpenGroup(groupId);
@@ -239,6 +264,18 @@ export function CommunityFilterBar({
         <View style={styles.filterDivider} accessibilityElementsHidden importantForAccessibility="no" />
 
         <FilterGroupChips
+          groupId="sort"
+          sheetTitle="Sort by"
+          options={sortOptions(feedMode)}
+          value={sort}
+          onChange={onSortChange}
+          onOpenSheet={openGroupSheet}
+          optionPrefix="Sort"
+        />
+
+        <View style={styles.filterDivider} accessibilityElementsHidden importantForAccessibility="no" />
+
+        <FilterGroupChips
           groupId="type"
           sheetTitle="Event type"
           options={TYPE_FILTER_OPTIONS}
@@ -252,8 +289,10 @@ export function CommunityFilterBar({
       <AllFiltersSheet
         visible={allFiltersOpen}
         feedMode={feedMode}
+        sort={sort}
         typeFilter={typeFilter}
         onFeedModeChange={onFeedModeChange}
+        onSortChange={onSortChange}
         onTypeFilterChange={onTypeFilterChange}
         onClose={() => setAllFiltersOpen(false)}
       />

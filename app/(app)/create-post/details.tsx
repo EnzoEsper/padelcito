@@ -1,33 +1,53 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ScrollView,
-  View as RNView,
-  type LayoutChangeEvent,
-} from 'react-native';
-import { useRouter } from 'expo-router';
+import { useCallback, useRef } from 'react';
+import { ScrollView, View as RNView, type LayoutChangeEvent } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable, View, Text, TextInput } from '@/tw';
-import { SectionLabel } from '@/features/matches/create-match/components/section-label';
-import { useCreatePostDiscardGuard } from '@/features/community/create-post/use-create-post-discard-guard';
 import { CreatePostScreenShell } from '@/features/community/create-post/components/create-post-screen-shell';
 import { CreatePostStepHeader } from '@/features/community/create-post/components/create-post-step-header';
+import { CollapsibleFormSection } from '@/features/community/create-post/components/collapsible-form-section';
+import {
+  FieldError,
+  FieldLabel,
+  FORM_PLACEHOLDER_COLOR,
+  inputClassName,
+} from '@/features/community/create-post/components/form-field';
 import { useCreatePostFormContext } from '@/features/community/create-post/create-post-form-context';
 import { PostFlyerField } from '@/features/community/create-post/post-flyer-field';
 import { PostScheduleFields } from '@/features/community/create-post/post-schedule-fields';
 import { PostCategoriesFields } from '@/features/community/create-post/post-categories-fields';
 import { PostPriceRegistrationFields } from '@/features/community/create-post/post-price-registration-fields';
-import { PostMoreDetailsFields } from '@/features/community/create-post/post-more-details-fields';
-import { PostContactFields } from '@/features/community/create-post/post-contact-fields';
-import { CollapsibleFormSection } from '@/features/community/create-post/components/collapsible-form-section';
+import { PostEventRulesFields } from '@/features/community/create-post/post-event-rules-fields';
 import {
-  summarizeEventDetailsPanel,
-  summarizeOrganizersPanel,
+  PostDescriptionField,
+  PostTagsField,
+} from '@/features/community/create-post/post-more-details-fields';
+import { PostContactFields } from '@/features/community/create-post/post-contact-fields';
+import { POST_TYPE_ICONS } from '@/features/community/create-post/post-type-format-step';
+import {
   formatTypeSubtypeLine,
+  summarizeCategoriesPanel,
+  summarizeDescriptionPanel,
+  summarizePricePanel,
+  summarizeRulesPanel,
+  summarizeTagsPanel,
 } from '@/features/community/create-post/create-post-form-summaries';
+import {
+  TITLE_MAX_LENGTH,
+  type CreatePostValidationField,
+} from '@/features/community/create-post/create-post-validation';
 import { useProfileContactGate } from '@/features/community/use-posts';
-import type { CreatePostValidationSection } from '@/features/community/create-post/create-post-validation';
-import type { CommunityPostType } from '@/features/community/post-display';
-
-const PLACEHOLDER_COLOR = 'rgba(228,228,228,0.20)';
+import {
+  DIVISION_REQUIRED_TYPES,
+  buildPostDetailRoute,
+  scoringAllowedForType,
+  type CommunityPostType,
+} from '@/features/community/post-display';
+import { useProfile } from '@/features/profile/use-profile';
+import { LocationField } from '@/features/location/location-field';
+import { useCreatePostExitGuard } from '@/features/community/create-post/use-create-post-discard-guard';
+import { isCreatePostFormDirty } from '@/features/community/create-post/use-create-post-form';
 
 const TITLE_PLACEHOLDERS: Record<CommunityPostType, string> = {
   tournament: 'Summer Open · Club Norte',
@@ -37,202 +57,373 @@ const TITLE_PLACEHOLDERS: Record<CommunityPostType, string> = {
   special_event: 'Padel Fest · Sunset session',
 };
 
-function formIsDirty(form: ReturnType<typeof useCreatePostFormContext>): boolean {
-  return (
-    form.subtype !== null ||
-    form.title.trim().length > 0 ||
-    form.coords !== null ||
-    form.imageUri !== null ||
-    form.divisions.length > 0
-  );
-}
+/** Where each field's error lives on screen, so Review can scroll to the first problem. */
+type FieldAnchor =
+  | 'title'
+  | 'date'
+  | 'location'
+  | 'categories'
+  | 'contacts'
+  | 'price'
+  | 'rules'
+  | 'description'
+  | 'tags';
+
+const ANCHOR_BY_FIELD: Record<CreatePostValidationField, FieldAnchor | null> = {
+  subtype: null,
+  subtypeNote: null,
+  title: 'title',
+  eventDate: 'date',
+  eventEnd: 'date',
+  location: 'location',
+  divisions: 'categories',
+  contacts: 'contacts',
+  entryFee: 'price',
+  registrationDeadline: 'price',
+  rulesNote: 'rules',
+  description: 'description',
+  tags: 'tags',
+};
 
 export default function CreatePostDetailsScreen() {
   const router = useRouter();
   const form = useCreatePostFormContext();
   const contactGate = useProfileContactGate();
+  const { data: profile } = useProfile();
   const scrollRef = useRef<ScrollView>(null);
-  const sectionOffsets = useRef<Partial<Record<CreatePostValidationSection, number>>>({});
-  const [inlineError, setInlineError] = useState<string | null>(null);
-  const [errorSection, setErrorSection] = useState<CreatePostValidationSection | null>(null);
+  const insets = useSafeAreaInsets();
+  // Layout offsets are relative to each parent, so the chain down to a field is summed:
+  // scroll padding -> fields block -> (optional block -> optional list) -> field.
+  const anchorOffsets = useRef<Partial<Record<FieldAnchor, number>>>({});
+  const optionalAnchors = useRef(new Set<FieldAnchor>());
+  const fieldsOffset = useRef(0);
+  const optionalOffset = useRef(0);
+  const optionalListOffset = useRef(0);
+  const scrollPaddingTop = insets.top + 16;
+  const isEditing = form.editing !== null;
+  // Editing starts here (the type step is skipped), so leaving this screen exits the editor.
+  const editing = form.editing;
+  const resetForm = form.reset;
+  const leaveEditor = useCallback(() => {
+    if (editing === null) return;
+    router.replace((editing.returnHref ?? buildPostDetailRoute(editing.postId)) as Href);
+    // The form outlives this screen, so drop the edits here.
+    resetForm();
+  }, [editing, resetForm, router]);
+  const requestExit = useCreatePostExitGuard(
+    isEditing && isCreatePostFormDirty(form),
+    isEditing ? leaveEditor : router.back,
+    isEditing ? 'edit' : 'create',
+  );
 
-  useCreatePostDiscardGuard(formIsDirty(form));
-
-  const registerSection = useCallback(
-    (section: CreatePostValidationSection) => (event: LayoutChangeEvent) => {
-      sectionOffsets.current[section] = event.nativeEvent.layout.y;
-    },
+  const registerAnchor = useCallback(
+    (anchor: FieldAnchor, insideOptional = false) =>
+      (event: LayoutChangeEvent) => {
+        anchorOffsets.current[anchor] = event.nativeEvent.layout.y;
+        if (insideOptional) {
+          optionalAnchors.current.add(anchor);
+        } else {
+          optionalAnchors.current.delete(anchor);
+        }
+      },
     [],
   );
 
-  function handleReview(): void {
-    const result = form.validate('publish');
-    if (!result.ok) {
-      setInlineError(result.message);
-      setErrorSection(result.section);
-      if (result.section === 'rules') {
-        form.setRulesExpanded(true);
-      }
-      if (result.section === 'organizers') {
-        form.setOrganizersExpanded(true);
-      }
-      if (result.section === 'basics') {
-        form.setDetailsExpanded(true);
-      }
-      const offset = sectionOffsets.current[result.section];
-      if (offset !== undefined) {
-        scrollRef.current?.scrollTo({ y: Math.max(0, offset - 12), animated: true });
-      }
+  function resolveAnchorScrollY(anchor: FieldAnchor): number | null {
+    const own = anchorOffsets.current[anchor];
+    if (own === undefined) return null;
+    const nested = optionalAnchors.current.has(anchor)
+      ? optionalOffset.current + optionalListOffset.current
+      : 0;
+    return scrollPaddingTop + fieldsOffset.current + nested + own;
+  }
+
+  function scrollToField(field: CreatePostValidationField): void {
+    const anchor = ANCHOR_BY_FIELD[field];
+    if (anchor === null) {
+      // Type/format problems are fixed on the previous step (not reachable when editing).
+      if (!isEditing) router.back();
       return;
     }
-    setInlineError(null);
-    setErrorSection(null);
+    // Panels opened by validation need a frame to lay out before their offset is known.
+    requestAnimationFrame(() => {
+      const offset = resolveAnchorScrollY(anchor);
+      if (offset !== null) {
+        scrollRef.current?.scrollTo({ y: Math.max(0, offset - 16), animated: true });
+      }
+    });
+  }
+
+  function handleReview(): void {
+    const result = form.validateAndShowErrors('publish');
+    if (!result.ok) {
+      scrollToField(result.field);
+      return;
+    }
     router.push('/(app)/create-post/review');
   }
 
-  useEffect(() => {
-    if (form.subtype === null) {
-      router.replace('/(app)/create-post');
-    }
-  }, [form.subtype, router]);
-
-  if (form.subtype === null) {
-    return null;
-  }
-
+  const categoriesRequired = DIVISION_REQUIRED_TYPES.includes(form.type);
+  const allowsScoring = scoringAllowedForType(form.type);
   const typeLine = formatTypeSubtypeLine(form.type, form.subtype, form.subtypeNote);
-  const authorOnlyOrganizer =
-    form.contacts.length === 1 && form.contacts[0]?.isAuthorSlot === true;
-  const detailsSummary = summarizeEventDetailsPanel({
-    description: form.description,
-    divisionsCount: form.divisions.length,
-    entryFeeText: form.entryFeeText,
-    feeUnit: form.feeUnit,
-    hasRegistrationDeadline: form.hasRegistrationDeadline,
-    tags: form.tags,
-    scoringFormat: form.scoringFormat,
-    type: form.type,
-    rulesNote: form.rulesNote,
-  });
-  const organizersSummary = summarizeOrganizersPanel(form.contacts, authorOnlyOrganizer);
-
-  function sectionError(section: CreatePostValidationSection): string | null {
-    return errorSection === section ? inlineError : null;
-  }
+  const errorCount = Object.keys(form.errors).length;
+  const feeFilled =
+    form.entryFeeText.trim().length > 0 || form.registrationDatePart !== null;
+  const rulesFilled =
+    form.rulesNote.trim().length > 0 ||
+    form.rulesImages.length > 0 ||
+    form.existingRulesImagePaths.length > 0 ||
+    form.guaranteedMatches !== null;
 
   return (
     <CreatePostScreenShell
       scrollRef={scrollRef}
+      onBack={requestExit}
       footer={
-        <Pressable
-          onPress={handleReview}
-          className="h-14 rounded-2xl bg-primary border border-primary-hi items-center justify-center"
-        >
-          <Text className="font-grotesk text-base font-bold text-neutral">Review</Text>
-        </Pressable>
+        <View className="gap-2">
+          {errorCount > 0 ? (
+            <Text
+              className="font-grotesk text-[13px] text-[#E8706F] text-center"
+              accessibilityLiveRegion="polite"
+            >
+              {errorCount === 1
+                ? '1 field needs your attention'
+                : `${errorCount} fields need your attention`}
+            </Text>
+          ) : null}
+          <Pressable
+            onPress={handleReview}
+            accessibilityRole="button"
+            className="h-14 rounded-2xl bg-primary border border-primary-hi items-center justify-center active:opacity-80"
+          >
+            <Text className="font-grotesk text-base font-bold text-neutral">Preview event</Text>
+          </Pressable>
+        </View>
       }
     >
-      <CreatePostStepHeader
-        stepLabel="Community · Step 2 of 3"
-        title="Event details"
-        subtitle="Add the basics players need. Optional sections stay collapsed until you need them."
-      />
+      {isEditing ? (
+        <CreatePostStepHeader
+          step={1}
+          totalSteps={2}
+          title="Edit your event"
+          subtitle="Update the details of this event. To publish a different kind of event, create a new one."
+        />
+      ) : (
+        <CreatePostStepHeader
+          step={2}
+          title="Event details"
+          subtitle="Only the first few fields are required. Add more whenever it helps players."
+        />
+      )}
 
-      <View className="flex-row items-center gap-2 mb-6">
-        <View className="flex-1 rounded-xl bg-surface-1 border border-neutral/10 px-3 py-2">
-          <Text className="font-grotesk text-sm font-semibold text-neutral" numberOfLines={1}>
-            {typeLine}
+      {form.editing?.status === 'approved' ? (
+        <View className="flex-row items-start gap-2.5 rounded-xl bg-surface-1 border border-[#E0B15B]/30 px-3.5 py-3 mb-5">
+          <Ionicons
+            name="information-circle-outline"
+            size={16}
+            color="#E0B15B"
+            style={{ marginTop: 1 }}
+          />
+          <Text className="font-grotesk text-[13px] leading-[18px] text-neutral/70 flex-1">
+            Your event is live. Most changes appear right away. If one needs a moderator&apos;s
+            review, we&apos;ll let you know before you save.
           </Text>
         </View>
-        <Pressable onPress={() => router.push('/(app)/create-post')} className="px-3 py-2">
-          <Text className="font-grotesk text-sm font-semibold text-neutral/55">Change</Text>
-        </Pressable>
-      </View>
+      ) : null}
 
-      <View className="gap-8">
-        <RNView onLayout={registerSection('basics')}>
-          <View className="gap-4">
-            <View>
-              <SectionLabel>Flyer</SectionLabel>
-              <PostFlyerField form={form} />
-            </View>
-            <View>
-              <SectionLabel>Title</SectionLabel>
-              <TextInput
-                value={form.title}
-                onChangeText={form.setTitle}
-                placeholder={TITLE_PLACEHOLDERS[form.type]}
-                placeholderTextColor={PLACEHOLDER_COLOR}
-                className="h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
-              />
-              {sectionError('basics') ? (
-                <Text className="font-grotesk text-sm text-red-400/90 mt-2">{sectionError('basics')}</Text>
-              ) : null}
-            </View>
-          </View>
-        </RNView>
-
-        <RNView onLayout={registerSection('schedule')}>
-          <View className="gap-4">
-            <PostScheduleFields form={form} />
-            {sectionError('schedule') ? (
-              <Text className="font-grotesk text-sm text-red-400/90">{sectionError('schedule')}</Text>
-            ) : null}
-          </View>
-        </RNView>
-
-        <RNView onLayout={registerSection('categories')}>
-          <View className="gap-4">
-            <PostCategoriesFields form={form} />
-            {sectionError('categories') ? (
-              <Text className="font-grotesk text-sm text-red-400/90">{sectionError('categories')}</Text>
-            ) : null}
-            {sectionError('rules') ? (
-              <Text className="font-grotesk text-sm text-red-400/90">{sectionError('rules')}</Text>
-            ) : null}
-          </View>
-        </RNView>
-
-        <RNView onLayout={registerSection('price')}>
-          <View className="gap-4">
-            <PostPriceRegistrationFields form={form} />
-            {sectionError('price') ? (
-              <Text className="font-grotesk text-sm text-red-400/90">{sectionError('price')}</Text>
-            ) : null}
-          </View>
-        </RNView>
-
-        <CollapsibleFormSection
-          sectionLabel="Optional"
-          title="More details"
-          subtitle={detailsSummary}
-          icon="list-outline"
-          expanded={form.detailsExpanded}
-          onToggle={() => form.setDetailsExpanded(!form.detailsExpanded)}
+      {isEditing ? (
+        // Type and format define the event; they stay fixed while editing.
+        <View
+          accessibilityLabel={`${typeLine}. Event type cannot be changed`}
+          className="flex-row items-center gap-2.5 rounded-xl bg-surface-1 border border-neutral/10 px-3.5 py-3 mb-7"
         >
-          <PostMoreDetailsFields form={form} />
-        </CollapsibleFormSection>
+          <Ionicons name={POST_TYPE_ICONS[form.type]} size={18} color="rgba(228,228,228,0.70)" />
+          <Text className="font-grotesk text-sm font-semibold text-neutral flex-1" numberOfLines={1}>
+            {typeLine}
+          </Text>
+          <Ionicons name="lock-closed-outline" size={14} color="rgba(228,228,228,0.38)" />
+        </View>
+      ) : (
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel={`${typeLine}. Change event type`}
+          className="flex-row items-center gap-2.5 rounded-xl bg-surface-1 border border-neutral/10 px-3.5 py-3 mb-7"
+        >
+          <Ionicons name={POST_TYPE_ICONS[form.type]} size={18} color="rgba(228,228,228,0.70)" />
+          <Text className="font-grotesk text-sm font-semibold text-neutral flex-1" numberOfLines={1}>
+            {typeLine}
+          </Text>
+          <Text className="font-grotesk text-sm font-semibold text-[#8FA0E8]">Change</Text>
+        </Pressable>
+      )}
 
-        <RNView onLayout={registerSection('organizers')}>
-          <CollapsibleFormSection
-            sectionLabel="Required"
-            title="Organizer contacts"
-            subtitle={organizersSummary}
-            icon="call-outline"
-            expanded={form.organizersExpanded}
-            onToggle={() => form.setOrganizersExpanded(!form.organizersExpanded)}
+      <View
+        className="gap-7"
+        onLayout={(event) => {
+          fieldsOffset.current = event.nativeEvent.layout.y;
+        }}
+      >
+        <RNView onLayout={registerAnchor('title')}>
+          <FieldLabel required>Title</FieldLabel>
+          <TextInput
+            value={form.title}
+            onChangeText={form.setTitle}
+            placeholder={TITLE_PLACEHOLDERS[form.type]}
+            placeholderTextColor={FORM_PLACEHOLDER_COLOR}
+            maxLength={TITLE_MAX_LENGTH}
+            returnKeyType="done"
+            className={inputClassName(
+              form.errors.title !== undefined,
+              'h-14 px-4 font-grotesk text-base text-neutral',
+            )}
+          />
+          <FieldError message={form.errors.title} />
+        </RNView>
+
+        <RNView onLayout={registerAnchor('date')}>
+          <PostScheduleFields form={form} />
+        </RNView>
+
+        <RNView onLayout={registerAnchor('location')}>
+          <LocationField
+            venueName={form.venueName}
+            onVenueNameChange={form.setVenueName}
+            coords={form.coords}
+            formattedAddress={form.formattedAddress}
+            placeId={form.placeId}
+            onCoordsChange={form.setCoords}
+            onFormattedAddressChange={form.setFormattedAddress}
+            onPlaceIdChange={form.setPlaceId}
+            error={form.errors.location ?? null}
+          />
+        </RNView>
+
+        {categoriesRequired ? (
+          <RNView onLayout={registerAnchor('categories')}>
+            <PostCategoriesFields form={form} required />
+          </RNView>
+        ) : null}
+
+        <RNView onLayout={registerAnchor('contacts')}>
+          <PostContactFields
+            contacts={form.contacts}
+            authorName={profile?.display_name ?? null}
+            authorPhoneE164={form.authorPhoneE164}
+            authorPhoneVerified={contactGate.data?.whatsappVerified === true}
+            onChange={form.setContacts}
+            error={form.errors.contacts ?? null}
+            rowErrors={form.contactRowErrors}
+            isEditing={isEditing}
+            keepOneConfirmed={editing?.status === 'approved'}
+          />
+        </RNView>
+
+        <RNView
+          onLayout={(event) => {
+            optionalOffset.current = event.nativeEvent.layout.y;
+          }}
+        >
+          <View className="flex-row items-baseline justify-between mb-3">
+            <Text className="font-grotesk text-lg font-extrabold text-neutral">More details</Text>
+            <Text className="font-mono text-[10px] tracking-[0.08em] uppercase text-neutral/38">
+              All optional
+            </Text>
+          </View>
+
+          <View className="mb-3">
+            <PostFlyerField form={form} />
+          </View>
+
+          <View
+            className="gap-2.5"
+            onLayout={(event) => {
+              optionalListOffset.current = event.nativeEvent.layout.y;
+            }}
           >
-            <PostContactFields
-              embedded
-              contacts={form.contacts}
-              authorPhoneE164={contactGate.data?.whatsappPhone ?? null}
-              authorPhoneVerified={contactGate.data?.whatsappVerified === true}
-              onChange={form.setContacts}
-            />
-          </CollapsibleFormSection>
-          {sectionError('organizers') ? (
-            <Text className="font-grotesk text-sm text-red-400/90 mt-2">{sectionError('organizers')}</Text>
-          ) : null}
+            {!categoriesRequired ? (
+              <RNView onLayout={registerAnchor('categories', true)}>
+                <CollapsibleFormSection
+                  title="Categories"
+                  summary={summarizeCategoriesPanel(form.divisions)}
+                  icon="podium-outline"
+                  filled={form.divisions.length > 0}
+                  hasError={form.errors.divisions !== undefined}
+                  expanded={form.expandedPanels.categories}
+                  onToggle={() => form.togglePanel('categories')}
+                >
+                  <PostCategoriesFields form={form} required={false} />
+                </CollapsibleFormSection>
+              </RNView>
+            ) : null}
+
+            <RNView onLayout={registerAnchor('price', true)}>
+              <CollapsibleFormSection
+                title="Price & registration"
+                summary={summarizePricePanel(form)}
+                icon="cash-outline"
+                filled={feeFilled}
+                hasError={
+                  form.errors.entryFee !== undefined ||
+                  form.errors.registrationDeadline !== undefined
+                }
+                expanded={form.expandedPanels.price}
+                onToggle={() => form.togglePanel('price')}
+              >
+                <PostPriceRegistrationFields form={form} />
+              </CollapsibleFormSection>
+            </RNView>
+
+            {allowsScoring ? (
+              <RNView onLayout={registerAnchor('rules', true)}>
+                <CollapsibleFormSection
+                  title="Match rules"
+                  summary={summarizeRulesPanel({
+                    scoringFormat: form.scoringFormat,
+                    goldenPoint: form.goldenPoint,
+                    guaranteedMatches: form.guaranteedMatches,
+                    rulesNote: form.rulesNote,
+                    rulesImagesCount: form.rulesImages.length,
+                  })}
+                  icon="tennisball-outline"
+                  filled={rulesFilled}
+                  hasError={form.errors.rulesNote !== undefined}
+                  expanded={form.expandedPanels.rules}
+                  onToggle={() => form.togglePanel('rules')}
+                >
+                  <PostEventRulesFields form={form} />
+                </CollapsibleFormSection>
+              </RNView>
+            ) : null}
+
+            <RNView onLayout={registerAnchor('description', true)}>
+              <CollapsibleFormSection
+                title="Description"
+                summary={summarizeDescriptionPanel(form.description)}
+                icon="document-text-outline"
+                filled={form.description.trim().length > 0}
+                hasError={form.errors.description !== undefined}
+                expanded={form.expandedPanels.description}
+                onToggle={() => form.togglePanel('description')}
+              >
+                <PostDescriptionField form={form} />
+              </CollapsibleFormSection>
+            </RNView>
+
+            <RNView onLayout={registerAnchor('tags', true)}>
+              <CollapsibleFormSection
+                title="What's included"
+                summary={summarizeTagsPanel(form.tags)}
+                icon="gift-outline"
+                filled={form.tags.length > 0}
+                hasError={form.errors.tags !== undefined}
+                expanded={form.expandedPanels.tags}
+                onToggle={() => form.togglePanel('tags')}
+              >
+                <PostTagsField form={form} />
+              </CollapsibleFormSection>
+            </RNView>
+          </View>
         </RNView>
       </View>
     </CreatePostScreenShell>

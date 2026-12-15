@@ -107,3 +107,31 @@ WhatsApp ownership verification for match create/join and community publish uses
 **2026-10-04:** Provider switched from Twilio Verify to Bird Verify (shared WhatsApp sender, lower list cost for Argentina WhatsApp OTP, 10s outbound timeout). Client and schema unchanged; only the integration proxy vendor changed.
 
 **2026-10-05:** OTP delivery **WhatsApp-only** for MVP (~$0.03/send vs ~$0.09 SMS in AR). SMS fallback removed from UI and Edge Function channel list; can restore without schema changes.
+
+---
+
+## Community event refinement (2026-11-12)
+
+Spec: `specs/community-event-refinement/`. Migration: `20261113024006_community_event_refinement`.
+
+- **Unverified organizer numbers are hidden, not blocking.** The author's own number is confirmed automatically because the profile already proved it by WhatsApp OTP, so a post with only the author's number is approvable at once. Extra numbers stay invisible to players until a moderator confirms them, and moderators can confirm or remove them after publication. Rejected alternatives: requiring every number before approval (slower approvals) and dropping unconfirmed numbers on approval (organizer must re-add them).
+- **Category overlaps warn, duplicates block.** Identical categories are rejected by the form and by `set_community_post_divisions`; intersecting bands only warn, because some tournaments run overlapping brackets on purpose.
+- **Start time is optional.** `event_start_has_time` marks date-only events instead of inventing a placeholder time.
+- **Moderation decisions happen on a dedicated screen** (`moderation-review`) that states why approval is unavailable, instead of a locked button on the queue card.
+- **Circuits are not a new type**; they are published as a League.
+
+---
+
+## Community post lifecycle (2026-11-16)
+
+Spec: `specs/community-post-lifecycle/`. Migrations: `20261116231730_community_post_shape_validation_fix`, `20261116231734_community_post_lifecycle`, `20261116231736_community_post_bump`.
+
+- **Moderators can unpublish live events** (`approved → rejected`) with a mandatory reason; the author gets an "Event unpublished" notification and can edit and resubmit. Banning stays a separate, heavier action.
+- **Critical edits unpublish to review** rather than keeping a shadow revision live. One row per post reuses the existing queue, notifications and triggers. Rejected alternative: pending revisions (live version stays up while the change is reviewed), about 2–3× the work; revisit if date corrections on live events become common.
+- **Safe vs critical is decided in Postgres** (`update_community_post`), not the client. The client only mirrors the rules to warn before saving.
+- **Bump surfaces only in a "Recently posted" sort.** Default feeds keep distance / event-date order, so bumping cannot reorder what players see by default. Cooldown 72 h (also counted from first publish), max 3 per post, never reset by takedown and re-approval. Rejected alternatives: recency as the default ranking, and bump as `published_at = now()`.
+- **Fixed two latent bugs:** moderator approve/reject failed on posts with rules images (`validate_community_post_shape` checked paths against the moderator), and player reports always failed (`apply_community_post_report` ran as the reporter and was blocked by `protect_community_post_fields`).
+
+**2026-11-17 follow-up:** Bump is presented as **"Renew post"** (Facebook Marketplace-style): the action appears only once the post can be renewed, with no countdown or "bumps left" text. Editing keeps the event's identity: the editor opens on the details step and `trg_lock_community_post_identity` (migration `20261117002041_community_post_lock_event_identity`) rejects type/format changes on the edit path; organizers create a new event for a different kind of event. The edit loader no longer depends on a one-shot session guard (fixes an indefinite spinner when the form was reset after loading).
+
+**2026-12-13 follow-up:** Saved organizer numbers are **fixed while editing**: the author removes one and adds another instead of changing the digits. The number is what the moderator verified, so a different number is a new contact, which is how `apply_community_post_contacts` already treated it. Same model as Stripe bank accounts ("not editable by design") and Twilio verified caller IDs (only the friendly name can be updated). Rejected alternative: editable numbers that silently lose their verification. Also fixed: reopening the editor reused the previous session's `updated_at`, so every save after the first failed with `PT409`. When editing, the creator's own number is a removable row under their profile name instead of the "Include my number" switch, which looked active but could not be turned off when it was the only verified number. The create form keeps the switch: nothing is locked before publishing, so it always works, and choosing whether to show your number is a plain on/off choice. Same idea as Luma, where the creator is one of the listed hosts.

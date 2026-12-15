@@ -75,6 +75,8 @@ export type CreatePostInput = {
   coords: Coords;
   eventStart: string | null;
   eventEnd: string | null;
+  /** False for date-only events (no start time shown). */
+  eventStartHasTime: boolean;
   contacts: CommunityPostContactInput[];
   subtype: CommunityPostSubtype | null;
   subtypeNote: string | null;
@@ -101,7 +103,9 @@ export type UpdatePostInput = {
   coords: Coords;
   eventStart: string | null;
   eventEnd: string | null;
-  resubmit?: boolean;
+  eventStartHasTime: boolean;
+  /** Raw `updated_at` string the editor was opened with (optimistic concurrency). */
+  expectedUpdatedAt: string;
   subtype: CommunityPostSubtype | null;
   subtypeNote: string | null;
   tags: CommunityPostTag[];
@@ -118,11 +122,25 @@ export type UpdatePostInput = {
   contacts: CommunityPostContactInput[];
 };
 
-export type ModeratePostInput = {
-  postId: string;
-  status: 'approved' | 'rejected';
-  rejectionReason?: string | null;
+export type ModeratePostInput =
+  | { postId: string; status: 'approved' }
+  /** Covers both rejecting a submission and unpublishing a live post; the reason is required. */
+  | { postId: string; status: 'rejected'; rejectionReason: string };
+
+export type UpdatePostResult = {
+  status: CommunityPostStatus;
+  /** True when the save moved the post into the review queue. */
+  requiresReview: boolean;
 };
+
+export type BumpPostResult = {
+  bumpedAt: string;
+  bumpCount: number;
+  nextBumpAt: string | null;
+};
+
+/** `default`: distance (nearby) or event date (all events). `recent`: last bump / publish. */
+export type PostFeedSort = 'default' | 'recent';
 
 export type ReportPostInput = {
   postId: string;
@@ -133,14 +151,16 @@ export type ReportPostInput = {
 export const postKeys = {
   all: ['community_posts'] as const,
   nearbyPrefix: ['community_posts', 'nearby', PADEL_SPORT_SLUG] as const,
-  nearby: (coords: Coords, typeFilter: CommunityPostType | 'all') =>
-    [...postKeys.nearbyPrefix, roundCoordsForKey(coords), typeFilter] as const,
+  nearby: (coords: Coords, typeFilter: CommunityPostType | 'all', sort: PostFeedSort) =>
+    [...postKeys.nearbyPrefix, roundCoordsForKey(coords), typeFilter, sort] as const,
   allEventsPrefix: ['community_posts', 'all-events', PADEL_SPORT_SLUG] as const,
-  allEvents: (typeFilter: CommunityPostType | 'all') =>
-    [...postKeys.allEventsPrefix, typeFilter] as const,
+  allEvents: (typeFilter: CommunityPostType | 'all', sort: PostFeedSort) =>
+    [...postKeys.allEventsPrefix, typeFilter, sort] as const,
   detail: (postId: string) => ['community_posts', postId] as const,
   mine: ['community_posts', 'mine'] as const,
   moderation: ['community_posts', 'moderation'] as const,
+  /** Child of `moderation`, so every moderation invalidation also refreshes it. */
+  moderationUnconfirmedContacts: ['community_posts', 'moderation', 'unconfirmed-contacts'] as const,
   publishLimits: ['community_posts', 'publish-limits'] as const,
 };
 
@@ -437,13 +457,17 @@ function assertPadelPost(
   }
 }
 
-export function useNearbyPosts(coords: Coords | null, typeFilter: CommunityPostType | 'all') {
+export function useNearbyPosts(
+  coords: Coords | null,
+  typeFilter: CommunityPostType | 'all',
+  sort: PostFeedSort = 'default',
+) {
   const queryClient = useQueryClient();
 
   return useQuery({
     queryKey:
       coords !== null
-        ? postKeys.nearby(coords, typeFilter)
+        ? postKeys.nearby(coords, typeFilter, sort)
         : postKeys.nearbyPrefix,
     enabled: coords !== null,
     queryFn: async (): Promise<PostSummary[]> => {
@@ -456,6 +480,7 @@ export function useNearbyPosts(coords: Coords | null, typeFilter: CommunityPostT
         p_radius_m: POST_DISCOVERY_RADIUS_M,
         p_sport_id: padelSport.id,
         p_type: typeFilter === 'all' ? undefined : typeFilter,
+        p_sort: sort === 'recent' ? 'recent' : 'distance',
       });
 
       if (nearbyError !== null) throw nearbyError;
@@ -482,11 +507,11 @@ export function useNearbyPosts(coords: Coords | null, typeFilter: CommunityPostT
   });
 }
 
-export function useAllPosts(typeFilter: CommunityPostType | 'all') {
+export function useAllPosts(typeFilter: CommunityPostType | 'all', sort: PostFeedSort = 'default') {
   const queryClient = useQueryClient();
 
   return useQuery({
-    queryKey: postKeys.allEvents(typeFilter),
+    queryKey: postKeys.allEvents(typeFilter, sort),
     queryFn: async (): Promise<PostSummary[]> => {
       const padelSport = await ensurePadelSport(queryClient);
       const nowIso = new Date().toISOString();
@@ -496,9 +521,16 @@ export function useAllPosts(typeFilter: CommunityPostType | 'all') {
         .select('*')
         .eq('status', 'approved')
         .eq('sport_id', padelSport.id)
-        .or(`event_end.is.null,event_end.gte.${nowIso}`)
-        .order('event_start', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: false });
+        .or(`event_end.is.null,event_end.gte.${nowIso}`);
+
+      query =
+        sort === 'recent'
+          ? query
+              .order('feed_ranked_at', { ascending: false, nullsFirst: false })
+              .order('created_at', { ascending: false })
+          : query
+              .order('event_start', { ascending: true, nullsFirst: false })
+              .order('created_at', { ascending: false });
 
       if (typeFilter !== 'all') {
         query = query.eq('type', typeFilter);
@@ -606,6 +638,59 @@ export function useModerationQueue(options?: { enabled?: boolean }) {
   });
 }
 
+function stripPendingEmbed({
+  pending,
+  ...row
+}: CommunityPostRow & { pending: unknown }): CommunityPostRow {
+  void pending;
+  return row;
+}
+
+/**
+ * Live (approved, not yet finished) events that still have organizer numbers awaiting
+ * moderator verification. Derived from contact state, never from a stored flag.
+ */
+export function useUnconfirmedContactsQueue(options?: { enabled?: boolean }) {
+  const queryClient = useQueryClient();
+
+  return useQuery({
+    queryKey: postKeys.moderationUnconfirmedContacts,
+    enabled: options?.enabled ?? true,
+    queryFn: async (): Promise<PostSummary[]> => {
+      const userId = await getCurrentUserId();
+      const [padelSport, roleInfo] = await Promise.all([
+        ensurePadelSport(queryClient),
+        fetchProfileRole(userId),
+      ]);
+
+      if (!isModeratorRole(roleInfo.role)) {
+        throw new Error('Moderator access required');
+      }
+
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const nowIso = now.toISOString();
+      const todayIso = startOfToday.toISOString();
+
+      // `!inner` + embedded filter = semi-join: only posts with ≥1 unconfirmed contact.
+      // Served by the partial index idx_community_post_contacts_unconfirmed; RLS applies.
+      const { data, error } = await supabase
+        .from('community_posts')
+        .select('*, pending:community_post_contacts!inner(id)')
+        .eq('sport_id', padelSport.id)
+        .eq('status', 'approved')
+        .is('pending.confirmed_at', null)
+        .or(
+          `event_end.gte."${nowIso}",and(event_end.is.null,or(event_start.gte."${todayIso}",event_start.is.null))`,
+        )
+        .order('event_start', { ascending: true, nullsFirst: false });
+
+      if (error !== null) throw error;
+      return hydratePostSummaries((data ?? []).map(stripPendingEmbed));
+    },
+  });
+}
+
 export function useProfileContactGate() {
   return useQuery({
     queryKey: ['profile', 'contact-gate'],
@@ -679,6 +764,7 @@ export function useCreatePost() {
         location: geographyPoint(input.coords),
         event_start: input.eventStart,
         event_end: input.eventEnd,
+        event_start_has_time: input.eventStartHasTime,
         status: 'pending_review',
         rules_image_paths: rulesPaths,
         ...buildEventPatch(input),
@@ -725,7 +811,11 @@ export function useUpdatePost() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: UpdatePostInput) => {
+    /**
+     * One transaction in `update_community_post`: the server classifies the change, keeps a
+     * published post live for safe edits and sends it back to review for critical ones.
+     */
+    mutationFn: async (input: UpdatePostInput): Promise<UpdatePostResult> => {
       await ensurePadelSport(queryClient);
 
       const userId = await getCurrentUserId();
@@ -745,32 +835,44 @@ export function useUpdatePost() {
         location: geographyPoint(input.coords),
         event_start: input.eventStart,
         event_end: input.eventEnd,
+        event_start_has_time: input.eventStartHasTime,
         rules_image_paths: rulesImagePaths,
         ...buildEventPatch(input),
-        ...(input.resubmit === true ? { status: 'pending_review' as CommunityPostStatus } : {}),
       };
 
-      const { data, error } = await supabase
-        .from('community_posts')
-        .update(patch)
-        .eq('id', input.postId)
-        .select('id')
-        .single();
+      const { data, error } = await supabase.rpc('update_community_post', {
+        p_post_id: input.postId,
+        p_patch: patch as Json,
+        p_divisions: divisionsToRpcPayload(input.divisions),
+        p_contacts: contactsToRpcPayload(input.contacts),
+        p_expected_updated_at: input.expectedUpdatedAt,
+      });
 
       if (error !== null) throw error;
-      await Promise.all([
-        syncPostDivisions(input.postId, input.divisions),
-        syncPostContacts(input.postId, input.contacts),
-      ]);
-      return data.id;
+      const row = data?.[0];
+      if (row === undefined) throw new Error('Could not save the event.');
+      return { status: row.status, requiresReview: row.requires_review };
     },
-    onSuccess: async (_id, input) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: postKeys.detail(input.postId) }),
-        queryClient.invalidateQueries({ queryKey: postKeys.all }),
-        queryClient.invalidateQueries({ queryKey: postKeys.mine }),
-        queryClient.invalidateQueries({ queryKey: postKeys.moderation }),
-      ]);
+    onSuccess: async () => {
+      // Every post key shares the `community_posts` prefix (detail, lists, mine, moderation).
+      await queryClient.invalidateQueries({ queryKey: postKeys.all });
+    },
+  });
+}
+
+export function useBumpPost() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (postId: string): Promise<BumpPostResult> => {
+      const { data, error } = await supabase.rpc('bump_community_post', { p_post_id: postId });
+      if (error !== null) throw error;
+      const row = data?.[0];
+      if (row === undefined) throw new Error('Could not bump the event.');
+      return { bumpedAt: row.bumped_at, bumpCount: row.bump_count, nextBumpAt: row.next_bump_at };
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: postKeys.all });
     },
   });
 }
@@ -798,18 +900,45 @@ export function useSetContactConfirmed() {
   });
 }
 
+/** Moderator-only: drops an organizer number from a post (e.g. one that could not be verified). */
+export function useRemovePostContact() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: { contactId: string; postId: string }) => {
+      const { error } = await supabase.rpc('remove_community_post_contact', {
+        p_contact_id: input.contactId,
+      });
+      if (error !== null) throw error;
+      return input;
+    },
+    onSuccess: async (_result, input) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: postKeys.detail(input.postId) }),
+        queryClient.invalidateQueries({ queryKey: postKeys.all }),
+        queryClient.invalidateQueries({ queryKey: postKeys.mine }),
+        queryClient.invalidateQueries({ queryKey: postKeys.moderation }),
+      ]);
+    },
+  });
+}
+
 export function useModeratePost() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (input: ModeratePostInput) => {
-      const patch =
-        input.status === 'approved'
-          ? { status: 'approved' as CommunityPostStatus, rejection_reason: null }
-          : {
-              status: 'rejected' as CommunityPostStatus,
-              rejection_reason: input.rejectionReason?.trim() || 'Rejected by moderator',
-            };
+      let patch: { status: CommunityPostStatus; rejection_reason: string | null };
+      if (input.status === 'approved') {
+        patch = { status: 'approved', rejection_reason: null };
+      } else {
+        const reason = input.rejectionReason.trim();
+        // The database rejects an empty reason too; fail fast with the same message.
+        if (reason.length === 0) {
+          throw new Error('A reason is required to reject or unpublish a community post');
+        }
+        patch = { status: 'rejected', rejection_reason: reason };
+      }
 
       const { data, error } = await supabase
         .from('community_posts')

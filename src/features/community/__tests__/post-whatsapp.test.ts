@@ -2,7 +2,6 @@ import {
   buildOrganizerVerificationMessage,
   buildPostWhatsAppMessage,
 } from '@/features/community/post-whatsapp';
-import { buildOrganizerContactsFromDrafts } from '@/features/community/create-post/use-create-post-form';
 
 const basePost = {
   title: 'Elevia Open',
@@ -34,23 +33,13 @@ describe('buildOrganizerVerificationMessage', () => {
   });
 });
 
-describe('buildOrganizerContactsFromDrafts', () => {
-  it('rejects duplicate phones', () => {
-    const result = buildOrganizerContactsFromDrafts([
-      { phoneText: '11 2345-6789', label: '', isAuthorSlot: true },
-      { phoneText: '11 2345-6789', label: 'Co-organizer', isAuthorSlot: false },
-    ]);
-    expect(result.ok).toBe(false);
-  });
-
-  it('parses valid Argentine numbers', () => {
-    const result = buildOrganizerContactsFromDrafts([
-      { phoneText: '11 2345-6789', label: 'Main', isAuthorSlot: true },
-    ]);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.contacts[0].phone.startsWith('+549')).toBe(true);
-      expect(result.contacts[0].label).toBe('Main');
-    }
+describe('date-only events', () => {
+  it('leaves the time out of the player message', () => {
+    const message = buildPostWhatsAppMessage({
+      ...basePost,
+      event_start: new Date(2026, 10, 1).toISOString(),
+      event_start_has_time: false,
+    });
+    expect(message).not.toMatch(/d{2}:d{2}/);
   });
 });

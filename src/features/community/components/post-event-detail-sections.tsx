@@ -5,8 +5,6 @@ import {
   POST_TAG_LABELS,
   TAG_GROUPS,
   formatDivision,
-  formatPostFee,
-  formatRegistrationDeadline,
   formatScoring,
 } from '@/features/community/post-display';
 import { PostFlyerImage } from '@/features/community/components/post-flyer-image';
@@ -18,63 +16,62 @@ const C = {
   mist: '#E4E4E4',
   dim: 'rgba(228,228,228,0.60)',
   faint: 'rgba(228,228,228,0.38)',
+  hair: 'rgba(228,228,228,0.10)',
+  surface2: '#1B1C21',
 } as const;
 
-export function PostEventDetailSections({ post }: { post: PostSummary }) {
+type PostEventDetailSectionsProps = {
+  post: PostSummary;
+  horizontalPadding?: number;
+};
+
+/** Categories, match rules and inclusions of an event page; renders nothing when all are empty. */
+export function PostEventDetailSections({
+  post,
+  horizontalPadding = 20,
+}: PostEventDetailSectionsProps) {
   const [rulesViewerUri, setRulesViewerUri] = useState<string | null>(null);
 
-  const feeLine = formatPostFee(post.entry_fee, post.fee_unit, post.divisions.length > 0);
   const scoringLine = formatScoring(
     post.scoring_format,
     post.golden_point,
     post.guaranteed_matches,
   );
-  const registrationLine = formatRegistrationDeadline(post.registration_deadline);
   const rulesImageUrls = post.rules_image_paths
     .map((path) => buildPostImageUrl(path))
     .filter((url): url is string => url !== null);
 
   const hasTags = post.tags.length > 0;
   const hasDivisions = post.divisions.length > 0;
-  const hasScoring =
-    scoringLine !== null ||
-    (post.rules_note !== null && post.rules_note.length > 0) ||
-    rulesImageUrls.length > 0;
+  const hasRulesNote = post.rules_note !== null && post.rules_note.length > 0;
+  const hasRules = scoringLine !== null || hasRulesNote || rulesImageUrls.length > 0;
 
-  if (!hasDivisions && feeLine === null && registrationLine === null && !hasScoring && !hasTags) {
+  if (!hasDivisions && !hasRules && !hasTags) {
     return null;
   }
+
+  const sectionStyle = [styles.section, { paddingHorizontal: horizontalPadding }];
 
   return (
     <>
       {hasDivisions ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Divisions</Text>
-          {post.divisions.map((division) => (
-            <Text key={division.id} style={styles.sectionValue}>
-              {formatDivision(division)}
-            </Text>
-          ))}
+        <View style={sectionStyle}>
+          <Text style={styles.sectionLabel}>Categories</Text>
+          <View style={styles.chipWrap}>
+            {post.divisions.map((division) => (
+              <View key={division.id} style={styles.chip}>
+                <Text style={styles.chipText}>{formatDivision(division)}</Text>
+              </View>
+            ))}
+          </View>
         </View>
       ) : null}
 
-      {feeLine !== null || registrationLine !== null ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Registration</Text>
-          {feeLine !== null ? <Text style={styles.sectionValue}>{feeLine}</Text> : null}
-          {registrationLine !== null ? (
-            <Text style={styles.sectionHint}>Register by {registrationLine}</Text>
-          ) : null}
-        </View>
-      ) : null}
-
-      {hasScoring ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Format & rules</Text>
+      {hasRules ? (
+        <View style={sectionStyle}>
+          <Text style={styles.sectionLabel}>Match rules</Text>
           {scoringLine !== null ? <Text style={styles.sectionValue}>{scoringLine}</Text> : null}
-          {post.rules_note !== null && post.rules_note.length > 0 ? (
-            <Text style={styles.sectionBody}>{post.rules_note}</Text>
-          ) : null}
+          {hasRulesNote ? <Text style={styles.sectionBody}>{post.rules_note}</Text> : null}
           {rulesImageUrls.length > 0 ? (
             <View style={styles.rulesRow}>
               {rulesImageUrls.map((uri) => (
@@ -92,17 +89,21 @@ export function PostEventDetailSections({ post }: { post: PostSummary }) {
       ) : null}
 
       {hasTags ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Included</Text>
+        <View style={sectionStyle}>
+          <Text style={styles.sectionLabel}>What&apos;s included</Text>
           {TAG_GROUPS.map((group) => {
             const activeTags = group.tags.filter((tag) => post.tags.includes(tag));
             if (activeTags.length === 0) return null;
             return (
               <View key={group.id} style={styles.tagGroup}>
-                <Text style={styles.sectionHint}>{group.label}</Text>
-                <Text style={styles.sectionBody}>
-                  {activeTags.map((tag) => POST_TAG_LABELS[tag]).join(' · ')}
-                </Text>
+                <Text style={styles.tagGroupLabel}>{group.label}</Text>
+                <View style={styles.chipWrap}>
+                  {activeTags.map((tag) => (
+                    <View key={tag} style={styles.chip}>
+                      <Text style={styles.chipText}>{POST_TAG_LABELS[tag]}</Text>
+                    </View>
+                  ))}
+                </View>
               </View>
             );
           })}
@@ -122,40 +123,50 @@ export function PostEventDetailSections({ post }: { post: PostSummary }) {
 
 const styles = StyleSheet.create({
   section: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    gap: 6,
+    paddingTop: 24,
+    gap: 10,
   },
   sectionLabel: {
-    fontFamily: 'SpaceMono-Bold',
+    fontFamily: 'Space Mono',
     fontSize: 10.5,
-    letterSpacing: 1.5,
+    letterSpacing: 1.3,
     textTransform: 'uppercase',
     color: C.faint,
   },
   sectionValue: {
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 16,
+    fontFamily: 'HankenGrotesk-Bold',
+    fontSize: 15,
+    lineHeight: 21,
     color: C.mist,
-    lineHeight: 22,
   },
   sectionBody: {
     fontFamily: 'Hanken Grotesk',
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 21,
     color: C.dim,
   },
-  sectionHint: {
-    fontFamily: 'Hanken Grotesk',
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    borderRadius: 10,
+    backgroundColor: C.surface2,
+    borderWidth: 1,
+    borderColor: C.hair,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  chipText: {
+    fontFamily: 'HankenGrotesk-Medium',
     fontSize: 13,
-    lineHeight: 18,
-    color: C.faint,
+    color: C.mist,
   },
   rulesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 8,
   },
   rulesThumb: {
     width: 96,
@@ -164,7 +175,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tagGroup: {
-    gap: 4,
-    marginTop: 4,
+    gap: 8,
+  },
+  tagGroupLabel: {
+    fontFamily: 'Hanken Grotesk',
+    fontSize: 13,
+    color: C.dim,
   },
 });

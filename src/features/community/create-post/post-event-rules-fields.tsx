@@ -7,6 +7,7 @@ import {
 } from '@/features/community/post-display';
 import type { CreatePostFormActions, CreatePostFormState } from '@/features/community/create-post/use-create-post-form';
 import { encodeFlyerForUpload, createPendingFromPickerAsset } from '@/features/community/create-post/post-flyer-asset';
+import { FieldError } from '@/features/community/create-post/components/form-field';
 
 const PLACEHOLDER_COLOR = 'rgba(228,228,228,0.20)';
 
@@ -22,8 +23,10 @@ const SCORING_OPTIONS: CommunityPostScoringFormat[] = [
 type Form = CreatePostFormState & CreatePostFormActions;
 
 export function PostEventRulesFields({ form }: { form: Form }) {
+  const totalRulesImages = form.existingRulesImagePaths.length + form.rulesImages.length;
+
   async function pickRulesImage(): Promise<void> {
-    if (form.rulesImages.length >= 3) return;
+    if (totalRulesImages >= 3) return;
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) return;
 
@@ -93,18 +96,36 @@ export function PostEventRulesFields({ form }: { form: Form }) {
           placeholder="Extra rules (e.g. groups: 1 set to 9, TB at 8–8…)"
           placeholderTextColor={PLACEHOLDER_COLOR}
           multiline
-          className="min-h-[88px] rounded-xl bg-surface-1 border border-neutral/10 px-4 py-3 font-grotesk text-base text-neutral"
+          className={`min-h-[88px] rounded-xl bg-surface-1 border px-4 py-3 font-grotesk text-base text-neutral ${
+            form.errors.rulesNote !== undefined ? 'border-[#E8706F]' : 'border-neutral/10'
+          }`}
         />
+        <FieldError message={form.errors.rulesNote} />
       </View>
 
-      {form.rulesImages.length > 0 ? (
+      {totalRulesImages > 0 ? (
         <View className="gap-2">
+          {form.existingRulesImagePaths.map((path, index) => (
+            <View
+              key={path}
+              className="flex-row items-center justify-between rounded-xl bg-surface-1 border border-neutral/10 px-3 py-2"
+            >
+              <Text className="font-grotesk text-sm text-neutral/70">
+                Rules image {index + 1} · current
+              </Text>
+              <Pressable onPress={() => form.removeExistingRulesImage(index)}>
+                <Text className="font-grotesk text-sm font-semibold text-neutral/55">Remove</Text>
+              </Pressable>
+            </View>
+          ))}
           {form.rulesImages.map((image, index) => (
             <View
               key={image.uri}
               className="flex-row items-center justify-between rounded-xl bg-surface-1 border border-neutral/10 px-3 py-2"
             >
-              <Text className="font-grotesk text-sm text-neutral/70">Rules image {index + 1}</Text>
+              <Text className="font-grotesk text-sm text-neutral/70">
+                Rules image {form.existingRulesImagePaths.length + index + 1}
+              </Text>
               <Pressable onPress={() => form.removeRulesImage(index)}>
                 <Text className="font-grotesk text-sm font-semibold text-neutral/55">Remove</Text>
               </Pressable>
@@ -112,7 +133,7 @@ export function PostEventRulesFields({ form }: { form: Form }) {
           ))}
         </View>
       ) : null}
-      {form.rulesImages.length < 3 ? (
+      {totalRulesImages < 3 ? (
         <Pressable
           onPress={() => void pickRulesImage()}
           className="h-12 rounded-xl border border-neutral/10 items-center justify-center bg-surface-1"

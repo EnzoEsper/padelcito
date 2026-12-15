@@ -10,6 +10,7 @@ export type PostWhatsAppContext = {
   type: CommunityPostType;
   event_start: string | null;
   event_end: string | null;
+  event_start_has_time?: boolean;
 };
 
 function resolveVenueLabel(post: PostWhatsAppContext): string {
@@ -52,7 +53,11 @@ export function buildPostWhatsAppBaseLink(contactPhone: string): string {
 
 export function buildPostWhatsAppMessage(post: PostWhatsAppContext): string {
   const venue = resolveVenueLabel(post);
-  const schedule = formatPostEventSchedule(post.event_start, post.event_end);
+  const schedule = formatPostEventSchedule(
+    post.event_start,
+    post.event_end,
+    post.event_start_has_time ?? true,
+  );
   const kind = eventTypeLabel(post.type);
   const intent = contactIntentPhrase(post.type);
 
@@ -68,7 +73,11 @@ export function buildOrganizerVerificationMessage(
   contact: OrganizerContactWhatsAppContext,
 ): string {
   const venue = resolveVenueLabel(post);
-  const schedule = formatPostEventSchedule(post.event_start, post.event_end);
+  const schedule = formatPostEventSchedule(
+    post.event_start,
+    post.event_end,
+    post.event_start_has_time ?? true,
+  );
   const kind = eventTypeLabel(post.type);
   const who =
     contact.label !== null && contact.label.trim().length > 0

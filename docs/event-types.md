@@ -30,6 +30,8 @@ Padelcito community posts use a **type → format (subtype) → categories / sco
 
 Always: type, format (+ note if Other), title, location, organizer WhatsApp.
 
+**Date vs time:** only the date is asked. The start time is optional: `community_posts.event_start_has_time = false` marks a date-only event, stored at the organizer's local start of day and rendered without a time (`formatPostEventSchedule`, `postHasEventTime`). An end is optional too: an end time for timed events, a later end day for date-only ones. The registration deadline is a day; it is stored as the end of that day, never after the event start.
+
 ## Categories (0–12 per post)
 
 Each category row:
@@ -40,6 +42,16 @@ Each category row:
 - Optional `label`
 
 Stored in `community_post_divisions`; replaced atomically via `set_community_post_divisions`. Tournament/league posts require ≥ 1 category. Use **Sum** on a category row when that band is sum-limited (e.g. Sum 13).
+
+**Conflicts between categories** (`create-post/division-validation.ts`), compared within the same gender:
+
+| Case | Result |
+| --- | --- |
+| Same level band (or same sum), same ages, same name | **Duplicate** — blocked in the form and rejected by the RPC |
+| Level bands intersect (e.g. 5th–7th and 7th), or same band with a different name | **Overlap** — warning in the form, "Add anyway" allowed |
+| Different gender, sum vs range, different sums | No conflict |
+| Age-bracket draw (+40, Sub-14) vs a draw without ages | No conflict |
+| Two age brackets that intersect at the same level | Overlap |
 
 ## Scoring (tournament, league, social only)
 
@@ -62,6 +74,7 @@ Unchanged from prior doc — welcome kit, services, prizes, vibe groups.
 
 - `20261007100000_community_event_formats_enum.sql` — `traditional`, `suma`
 - `20261007110000_community_event_formats_rules.sql` — `subtype_note`, validation, division RPC
+- `20261113024006_community_event_refinement.sql` — `event_start_has_time`, duplicate-category rejection, organizer contact rules
 
 After applying locally:
 

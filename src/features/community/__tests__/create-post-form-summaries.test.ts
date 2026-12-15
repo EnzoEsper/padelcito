@@ -1,81 +1,101 @@
 import {
-  mapPublishValidationToPanel,
-  summarizeEventDetailsPanel,
-  summarizeFormatRulesPanel,
-  summarizeOrganizersPanel,
+  formatTypeSubtypeLine,
+  summarizeCategoriesPanel,
+  summarizeDescriptionPanel,
+  summarizePricePanel,
+  summarizeRulesPanel,
+  summarizeTagsPanel,
 } from '@/features/community/create-post/create-post-form-summaries';
 
-describe('summarizeEventDetailsPanel', () => {
-  it('returns default hint when empty', () => {
-    expect(
-      summarizeEventDetailsPanel({
-        description: '',
-        divisionsCount: 0,
-        entryFeeText: '',
-        feeUnit: 'per_pair',
-        hasRegistrationDeadline: false,
-        tags: [],
-        scoringFormat: 'two_sets_super_tiebreak',
-        type: 'tournament',
-        rulesNote: '',
-      }),
-    ).toContain('Description');
+describe('summarizeCategoriesPanel', () => {
+  it('explains the default when no category is set', () => {
+    expect(summarizeCategoriesPanel([])).toBe('All levels welcome');
   });
 
-  it('lists filled optional fields', () => {
-    const summary = summarizeEventDetailsPanel({
-      description: 'Hello',
-      divisionsCount: 2,
+  it('lists categories', () => {
+    const summary = summarizeCategoriesPanel([
+      {
+        gender: 'male',
+        category_max: 6,
+        category_min: 6,
+        category_sum: null,
+        age_min: null,
+        age_max: null,
+        label: null,
+      },
+    ]);
+    expect(summary).toContain('Men');
+  });
+});
+
+describe('summarizePricePanel', () => {
+  it('shows a hint when empty', () => {
+    expect(
+      summarizePricePanel({ entryFeeText: '', feeUnit: 'per_pair', registrationDatePart: null }),
+    ).toContain('Entry fee');
+  });
+
+  it('shows free entry', () => {
+    expect(
+      summarizePricePanel({ entryFeeText: '0', feeUnit: 'per_pair', registrationDatePart: null }),
+    ).toBe('Free entry');
+  });
+
+  it('shows the fee with its unit and the deadline', () => {
+    const summary = summarizePricePanel({
       entryFeeText: '25000',
       feeUnit: 'per_pair',
-      hasRegistrationDeadline: true,
-      tags: ['welcome_kit', 'hydration'],
-      scoringFormat: null,
-      type: 'training',
-      rulesNote: '',
+      registrationDatePart: new Date(2026, 10, 20),
     });
-    expect(summary).toContain('Description');
-    expect(summary).toContain('2 divisions');
-    expect(summary).toContain('Registration deadline');
+    expect(summary).toContain('per pair');
+    expect(summary).toContain('Closes');
   });
 });
 
-describe('summarizeFormatRulesPanel', () => {
-  it('returns not set when scoring missing', () => {
+describe('summarizeRulesPanel', () => {
+  it('shows a hint when nothing is set', () => {
     expect(
-      summarizeFormatRulesPanel({
-        description: '',
-        divisionsCount: 0,
-        entryFeeText: '',
-        feeUnit: 'per_pair',
-        hasRegistrationDeadline: false,
-        tags: [],
+      summarizeRulesPanel({
         scoringFormat: null,
-        type: 'tournament',
+        goldenPoint: null,
+        guaranteedMatches: null,
         rulesNote: '',
+        rulesImagesCount: 0,
       }),
-    ).toBe('Not set');
+    ).toContain('Scoring');
+  });
+
+  it('lists what was chosen', () => {
+    const summary = summarizeRulesPanel({
+      scoringFormat: 'one_set_6',
+      goldenPoint: true,
+      guaranteedMatches: 3,
+      rulesNote: 'TB at 5-5',
+      rulesImagesCount: 2,
+    });
+    expect(summary).toContain('1 set to 6');
+    expect(summary).toContain('Golden point');
+    expect(summary).toContain('3 guaranteed');
+    expect(summary).toContain('2 images');
   });
 });
 
-describe('summarizeOrganizersPanel', () => {
-  it('summarizes author-only contact', () => {
+describe('summarizeDescriptionPanel and summarizeTagsPanel', () => {
+  it('collapses whitespace in the description', () => {
+    expect(summarizeDescriptionPanel('  Great\n\nprizes  ')).toBe('Great prizes');
+  });
+
+  it('caps the tag list', () => {
     expect(
-      summarizeOrganizersPanel([{ phoneText: '11', label: '', isAuthorSlot: true }], true),
-    ).toBe('Main: your WhatsApp');
+      summarizeTagsPanel(['welcome_kit', 'hydration', 'food', 'drinks', 'trophies']),
+    ).toMatch(/\+2$/);
   });
 });
 
-describe('mapPublishValidationToPanel', () => {
-  it('maps rules errors to rules panel', () => {
-    expect(mapPublishValidationToPanel('Describe the rules when using the Other scoring format.')).toBe(
-      'rules',
-    );
-  });
-
-  it('maps organizer errors to organizers panel', () => {
-    expect(mapPublishValidationToPanel('Add between 1 and 3 organizer WhatsApp numbers.')).toBe(
-      'organizers',
+describe('formatTypeSubtypeLine', () => {
+  it('uses the custom note for the Other format', () => {
+    expect(formatTypeSubtypeLine('tournament', 'other', ' Round robin ')).toBe(
+      'Tournament · Round robin',
     );
   });
 });

@@ -1,18 +1,20 @@
 import { useCallback, useMemo } from 'react';
 import { ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList, Pressable, View, Text } from '@/tw';
 import { PostSummaryCard } from '@/features/community/components/post-summary-card';
+import { PostAuthorActions } from '@/features/community/components/post-author-actions';
 import {
   buildCreatePostRoute,
+  buildEditPostRoute,
+  buildMyPostsRoute,
   buildPostDetailRoute,
 } from '@/features/community/post-display';
 import { useMyPosts } from '@/features/community/use-posts';
 import { useMyPostsRealtime } from '@/features/community/use-post-realtime';
 import { useProfile } from '@/features/profile/use-profile';
-import { useReturnAwareBack } from '@/lib/app-navigation';
+import { useAuxScreenReturnChain } from '@/lib/app-navigation';
 import type { PostSummary } from '@/features/community/use-posts';
 
 const C = {
@@ -24,8 +26,7 @@ const C = {
 } as const;
 
 export default function MyPostsScreen() {
-  const router = useRouter();
-  const goBack = useReturnAwareBack();
+  const { goBack, pushWithCurrentAsReturn } = useAuxScreenReturnChain(buildMyPostsRoute());
   const insets = useSafeAreaInsets();
   const { data: profile } = useProfile();
   const postsQuery = useMyPosts();
@@ -34,16 +35,26 @@ export default function MyPostsScreen() {
 
   const openPost = useCallback(
     (postId: string) => {
-      router.push(buildPostDetailRoute(postId));
+      pushWithCurrentAsReturn(buildPostDetailRoute(postId));
     },
-    [router],
+    [pushWithCurrentAsReturn],
+  );
+
+  const editPost = useCallback(
+    (postId: string) => {
+      pushWithCurrentAsReturn(buildEditPostRoute(postId));
+    },
+    [pushWithCurrentAsReturn],
   );
 
   const renderItem = useCallback(
     ({ item }: { item: PostSummary }) => (
-      <PostSummaryCard post={item} showStatus onPress={() => openPost(item.id)} />
+      <View>
+        <PostSummaryCard post={item} showStatus onPress={() => openPost(item.id)} />
+        <PostAuthorActions post={item} variant="compact" onEdit={() => editPost(item.id)} />
+      </View>
     ),
-    [openPost],
+    [editPost, openPost],
   );
 
   const keyExtractor = useCallback((item: PostSummary) => item.id, []);
@@ -69,7 +80,7 @@ export default function MyPostsScreen() {
           My publications
         </Text>
         <Text className="font-grotesk text-sm text-neutral/55 mt-2">
-          Track pending, published, and rejected posts you have submitted.
+          Track, edit and renew the events you have submitted.
         </Text>
       </View>
     ),
@@ -103,14 +114,14 @@ export default function MyPostsScreen() {
           Publish a tournament or training post to reach players in your area.
         </Text>
         <Pressable
-          onPress={() => router.push(buildCreatePostRoute())}
+          onPress={() => pushWithCurrentAsReturn(buildCreatePostRoute())}
           style={styles.emptyAction}
         >
           <Text style={styles.emptyActionText}>Publish post</Text>
         </Pressable>
       </View>
     );
-  }, [postsQuery.error, postsQuery.isError, postsQuery.isLoading, router]);
+  }, [postsQuery.error, postsQuery.isError, postsQuery.isLoading, pushWithCurrentAsReturn]);
 
   return (
     <View className="flex-1 bg-background">

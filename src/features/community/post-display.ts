@@ -456,13 +456,44 @@ export function formatPostDistanceKm(distanceM: number | undefined): string | nu
   return `${Math.round(km)} km`;
 }
 
+function isSameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+function formatDayLabel(date: Date): string {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+}
+
+/** Rows cached before the column existed have no flag; they were always timed. */
+export function postHasEventTime(post: { event_start_has_time?: boolean | null }): boolean {
+  return post.event_start_has_time !== false;
+}
+
+/** `hasTime` mirrors community_posts.event_start_has_time; date-only events never show a time. */
 export function formatPostEventSchedule(
   eventStart: string | null,
   eventEnd: string | null,
+  hasTime = true,
 ): string {
   if (eventStart === null) return 'Date TBD';
 
   const start = new Date(eventStart);
+
+  if (!hasTime) {
+    const startDay = formatDayLabel(start);
+    if (eventEnd === null) return startDay;
+    const endDate = new Date(eventEnd);
+    return isSameLocalDay(start, endDate) ? startDay : `${startDay} – ${formatDayLabel(endDate)}`;
+  }
+
   const startLabel = new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
     month: 'short',
@@ -475,10 +506,7 @@ export function formatPostEventSchedule(
   if (eventEnd === null) return startLabel;
 
   const end = new Date(eventEnd);
-  const sameDay =
-    start.getFullYear() === end.getFullYear() &&
-    start.getMonth() === end.getMonth() &&
-    start.getDate() === end.getDate();
+  const sameDay = isSameLocalDay(start, end);
 
   const endLabel = new Intl.DateTimeFormat(undefined, {
     hour: sameDay ? undefined : '2-digit',
@@ -488,21 +516,40 @@ export function formatPostEventSchedule(
     hourCycle: 'h23',
   }).format(end);
 
-  return sameDay ? `${startLabel} – ${endLabel}` : `${startLabel} – ${endLabel}`;
+  return `${startLabel} – ${endLabel}`;
 }
 
+/** Day-of-month and short month for the date badge on event cards; null when undated. */
+export function formatPostDateBadge(
+  eventStart: string | null,
+): { day: string; month: string } | null {
+  if (eventStart === null) return null;
+  const start = new Date(eventStart);
+  return {
+    day: String(start.getDate()),
+    month: new Intl.DateTimeFormat(undefined, { month: 'short' }).format(start).replace('.', ''),
+  };
+}
+
+/** Registration closes by day; the stored time is an implementation detail. */
 export function formatRegistrationDeadline(deadline: string | null): string | null {
   if (deadline === null) return null;
-  const date = new Date(deadline);
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(date);
+  return formatDayLabel(new Date(deadline));
 }
+
+/** Short version of the fee for chips: "Free", "$25.000". */
+export function formatPostFeeShort(entryFee: number | null): string | null {
+  if (entryFee === null) return null;
+  return entryFee === 0 ? 'Free' : currencyFormatter.format(entryFee);
+}
+
+export const MODERATION_REJECTION_PRESETS: readonly string[] = [
+  'Missing or unclear event information',
+  'Could not verify the organizer',
+  'Duplicate of an existing post',
+  'Not a padel event',
+  'Inappropriate or misleading content',
+] as const;
 
 /** @deprecated Legacy column; use hasConfirmedOrganizerContact on post.contacts */
 export function isPostContactVerified(contactVerifiedAt: string | null): boolean {
@@ -521,6 +568,16 @@ export function sortPostContacts<T extends { position: number }>(contacts: T[]):
   return [...contacts].sort((a, b) => a.position - b.position);
 }
 
+/** The creator's own number goes by their profile name; others by the name typed for them. */
+export function organizerContactName(
+  contact: Pick<CommunityPostContactRow, 'label' | 'is_author_phone'>,
+  authorName: string | null,
+): string | null {
+  const label = contact.label?.trim() ?? '';
+  const name = contact.is_author_phone ? (authorName?.trim() ?? '') : '';
+  return name || label || null;
+}
+
 export function hasConfirmedOrganizerContact(contacts: CommunityPostContactRow[]): boolean {
   return contacts.some((contact) => contact.confirmed_at !== null);
 }
@@ -531,6 +588,17 @@ export function getConfirmedPostContacts(
   return sortPostContacts(contacts).filter((contact) => contact.confirmed_at !== null);
 }
 
+/** Organizer numbers a moderator still has to verify (hidden from players until then). */
+export function countUnconfirmedContacts(
+  contacts: Pick<CommunityPostContactRow, 'confirmed_at'>[],
+): number {
+  return contacts.filter((contact) => contact.confirmed_at === null).length;
+}
+
+export function formatUnconfirmedContactsLabel(count: number): string {
+  return count === 1 ? '1 number to verify' : `${count} numbers to verify`;
+}
+
 export function buildPostDetailRoute(postId: string): string {
   return `/(app)/post-detail?id=${postId}`;
 }
@@ -539,8 +607,26 @@ export function buildCreatePostRoute(): string {
   return `/(app)/create-post?fresh=${Date.now()}`;
 }
 
+/** Opens the create-post flow in edit mode for an existing post. */
+export function buildEditPostRoute(postId: string): string {
+  return `/(app)/create-post?editId=${postId}&fresh=${Date.now()}`;
+}
+
 export function buildModerationRoute(): string {
   return '/(app)/moderation';
+}
+
+export function buildModerationReviewRoute(postId: string): string {
+  return `/(app)/moderation-review?id=${postId}`;
+}
+
+export type OrganizerContactVisibility = 'public' | 'awaiting_verification';
+
+/** Only confirmed numbers are ever shown to players, whatever the post status. */
+export function organizerContactVisibility(
+  contact: Pick<CommunityPostContactRow, 'confirmed_at'>,
+): OrganizerContactVisibility {
+  return contact.confirmed_at !== null ? 'public' : 'awaiting_verification';
 }
 
 export function buildMyPostsRoute(): string {
