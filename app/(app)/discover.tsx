@@ -8,7 +8,7 @@ import { useDiscoverMatches } from '@/features/matches/use-matches';
 import { MatchSummaryCard } from '@/features/matches/components/match-summary-card';
 import { useDiscoverMatchesRealtime } from '@/features/matches/use-match-realtime';
 import { NotificationBell } from '@/components/notification-bell';
-import { DISCOVER_HOME_HREF } from '@/lib/app-navigation';
+import { DISCOVER_HOME_HREF, pushFromDiscoverTab } from '@/lib/app-navigation';
 import { DiscoverFilterBar } from '@/features/discover/components/discover-filter-bar';
 import { SearchRadiusSlider } from '@/features/discover/components/search-radius-slider';
 import { DiscoverMap } from '@/features/discover/components/discover-map';
@@ -176,7 +176,7 @@ export default function DiscoverScreen() {
 
   const openMatch = useCallback(
     (matchId: string) => {
-      router.push(`/(app)/match-detail?id=${matchId}`);
+      pushFromDiscoverTab(router, `/(app)/match-detail?id=${matchId}`);
     },
     [router],
   );
@@ -348,7 +348,9 @@ export default function DiscoverScreen() {
                         setMapCenterDraft(coords);
                       }
                     }}
-                    onOpenMatch={(matchId) => router.push(`/(app)/match-detail?id=${matchId}`)}
+                    onOpenMatch={(matchId) =>
+                      pushFromDiscoverTab(router, `/(app)/match-detail?id=${matchId}`)
+                    }
                   />
                 ) : null}
               </View>

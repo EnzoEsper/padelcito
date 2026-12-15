@@ -44,6 +44,7 @@ import {
 } from '@/features/matches/match-display';
 import { RosterInfoButton, RosterInfoSheet } from '@/features/matches/roster-info-sheet';
 import { buildPlayerProfileRoute } from '@/features/safety/safety-display';
+import { useAuxScreenReturnChain, useOptionalReturnHref } from '@/lib/app-navigation';
 import type { CourtConfig } from '@/lib/padel-court';
 import {
   buildHostToPlayerWhatsAppMessage,
@@ -679,12 +680,16 @@ function FooterAction({
 export default function MatchDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string }>();
+  const matchId = typeof params.id === 'string' ? params.id : null;
+  const matchDetailPath =
+    matchId !== null ? `/(app)/match-detail?id=${matchId}` : '/(app)/match-detail';
+  const { goBack, pushWithCurrentAsReturn } = useAuxScreenReturnChain(matchDetailPath);
+  const optionalReturnHref = useOptionalReturnHref();
   const appAlert = useAppAlert();
   const { requireVerifiedWhatsApp } = usePhoneVerification();
   const queryClient = useQueryClient();
   const { coords: userCoords } = useDiscoverLocation();
-  const params = useLocalSearchParams<{ id?: string }>();
-  const matchId = typeof params.id === 'string' ? params.id : null;
   const { data: match, isPending, isRefetching: matchRefetching, error, refetch } = useMatchDetail(matchId);
   useMatchRealtime(matchId);
   const scheduleNow = useMatchScheduleClock(
@@ -719,7 +724,7 @@ export default function MatchDetailScreen() {
 
   function openRateMatch() {
     if (matchId === null) return;
-    router.push(buildRateMatchRoute(matchId));
+    pushWithCurrentAsReturn(buildRateMatchRoute(matchId));
   }
 
   const canViewContacts =
@@ -999,7 +1004,7 @@ export default function MatchDetailScreen() {
       <View style={[styles.errorRoot, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.errorTitle}>This match is not available.</Text>
         <Text style={styles.errorSubtitle}>Padelcito only supports padel matches.</Text>
-        <Pressable onPress={() => router.back()} style={styles.retryButton}>
+        <Pressable onPress={goBack} style={styles.retryButton}>
           <Text style={styles.retryText}>Go back</Text>
         </Pressable>
       </View>
@@ -1024,7 +1029,7 @@ export default function MatchDetailScreen() {
     return (
       <View style={[styles.errorRoot, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.errorTitle}>{blockGuardMessage(hostBlockStatus.data)}</Text>
-        <Pressable onPress={() => router.back()} style={styles.retryButton}>
+        <Pressable onPress={goBack} style={styles.retryButton}>
           <Text style={styles.retryText}>Go back</Text>
         </Pressable>
       </View>
@@ -1066,7 +1071,7 @@ export default function MatchDetailScreen() {
     <View style={styles.root}>
       <FloatingHeaderButton
         icon="chevron-back"
-        onPress={() => router.back()}
+        onPress={goBack}
         accessibilityLabel="Go back"
         style={{ top: headerTop, left: SCREEN_PADDING }}
       />
@@ -1181,6 +1186,7 @@ export default function MatchDetailScreen() {
                         buildPlayerProfileRoute({
                           userId: match.host_id,
                           matchId: match.id,
+                          matchReturnHref: optionalReturnHref,
                         }),
                       )
                   : undefined
@@ -1214,6 +1220,7 @@ export default function MatchDetailScreen() {
                               buildPlayerProfileRoute({
                                 userId: participant.profile_id,
                                 matchId: match.id,
+                                matchReturnHref: optionalReturnHref,
                               }),
                             )
                         : undefined
@@ -1263,6 +1270,7 @@ export default function MatchDetailScreen() {
                               buildPlayerProfileRoute({
                                 userId: participant.profile_id,
                                 matchId: match.id,
+                                matchReturnHref: optionalReturnHref,
                               }),
                             )
                           }

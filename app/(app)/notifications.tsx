@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react';
 import { ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList, View, Text, Pressable } from '@/tw';
@@ -16,7 +15,7 @@ import {
   useMarkNotificationRead,
   useNotifications,
 } from '@/features/notifications/use-notifications';
-import { useReturnAwareBack } from '@/lib/app-navigation';
+import { useAuxScreenReturnChain } from '@/lib/app-navigation';
 
 const C = {
   background: '#0B0B0B',
@@ -106,8 +105,7 @@ function NotificationSectionBlock({
 
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const goBack = useReturnAwareBack();
+  const { goBack, pushWithCurrentAsReturn } = useAuxScreenReturnChain('/(app)/notifications');
   const { data, isPending, isRefetching, refetch, error } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
@@ -124,10 +122,10 @@ export default function NotificationsScreen() {
 
       const route = resolveNotificationPresentation(notification).route;
       if (route !== null) {
-        router.push(route);
+        pushWithCurrentAsReturn(route);
       }
     },
-    [markRead, router],
+    [markRead, pushWithCurrentAsReturn],
   );
 
   const renderItem = useCallback(

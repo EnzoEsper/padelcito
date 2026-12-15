@@ -168,7 +168,12 @@ export default function RootLayout() {
             <AppDialogProvider>
               <OnboardingContext.Provider value={{ markProfileComplete }}>
                 <StatusBar style="light" />
-                <Stack screenOptions={{ headerShown: false }} />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: '#0B0B0B' },
+                  }}
+                />
               </OnboardingContext.Provider>
             </AppDialogProvider>
           </BottomSheetModalProvider>

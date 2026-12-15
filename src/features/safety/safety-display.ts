@@ -1,4 +1,5 @@
 import type { Database } from "@/types/database";
+import { hrefWithReturn } from "@/lib/app-navigation";
 
 export type UserReportReason =
   Database["public"]["Enums"]["user_report_reason"];
@@ -87,6 +88,8 @@ export type PlayerProfileRouteParams = {
   userId: string;
   matchId?: string;
   postId?: string;
+  matchReturnHref?: string;
+  postReturnHref?: string;
 };
 
 export function buildPlayerProfileRoute(params: PlayerProfileRouteParams): string {
@@ -97,6 +100,12 @@ export function buildPlayerProfileRoute(params: PlayerProfileRouteParams): strin
   if (params.postId !== undefined && params.postId.length > 0) {
     search.set('postId', params.postId);
   }
+  if (params.matchReturnHref !== undefined && params.matchReturnHref.length > 0) {
+    search.set('matchReturnHref', params.matchReturnHref);
+  }
+  if (params.postReturnHref !== undefined && params.postReturnHref.length > 0) {
+    search.set('postReturnHref', params.postReturnHref);
+  }
   return `/(app)/player-profile?${search.toString()}`;
 }
 
@@ -104,12 +113,30 @@ export function buildPlayerProfileRoute(params: PlayerProfileRouteParams): strin
 export function resolvePlayerProfileReturnRoute(context: {
   matchId?: string | null;
   postId?: string | null;
+  matchReturnHref?: string | null;
+  postReturnHref?: string | null;
 }): string {
   if (context.matchId !== null && context.matchId !== undefined && context.matchId.length > 0) {
-    return buildMatchContextRoute(context.matchId);
+    const matchRoute = buildMatchContextRoute(context.matchId);
+    if (
+      context.matchReturnHref !== null &&
+      context.matchReturnHref !== undefined &&
+      context.matchReturnHref.length > 0
+    ) {
+      return hrefWithReturn(matchRoute, context.matchReturnHref) as string;
+    }
+    return matchRoute;
   }
   if (context.postId !== null && context.postId !== undefined && context.postId.length > 0) {
-    return buildPostContextRoute(context.postId);
+    const postRoute = buildPostContextRoute(context.postId);
+    if (
+      context.postReturnHref !== null &&
+      context.postReturnHref !== undefined &&
+      context.postReturnHref.length > 0
+    ) {
+      return hrefWithReturn(postRoute, context.postReturnHref) as string;
+    }
+    return postRoute;
   }
   return '/(app)/discover';
 }

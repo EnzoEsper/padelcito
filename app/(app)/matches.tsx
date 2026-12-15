@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList, View, Text, Pressable } from "@/tw";
 import { useAppAlert } from "@/components/app-alert-dialog";
 import { NotificationBell } from "@/components/notification-bell";
-import { MATCHES_HOME_HREF } from "@/lib/app-navigation";
+import { MATCHES_HOME_HREF, pushFromMatchesTab } from "@/lib/app-navigation";
 import { ReliabilityBadge } from "@/components/reliability-badge";
 import {
   useMyMatches,
@@ -216,14 +216,14 @@ export default function MatchesScreen() {
 
   const openMatch = useCallback(
     (matchId: string) => {
-      router.push(`/(app)/match-detail?id=${matchId}`);
+      pushFromMatchesTab(router, `/(app)/match-detail?id=${matchId}`);
     },
     [router],
   );
 
   const openRateMatch = useCallback(
     (matchId: string) => {
-      router.push(buildRateMatchRoute(matchId));
+      pushFromMatchesTab(router, buildRateMatchRoute(matchId));
     },
     [router],
   );
