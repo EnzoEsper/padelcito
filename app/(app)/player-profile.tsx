@@ -51,11 +51,15 @@ export default function PlayerProfileScreen() {
     id?: string | string[];
     matchId?: string | string[];
     postId?: string | string[];
+    matchReturnHref?: string | string[];
+    postReturnHref?: string | string[];
   }>();
 
   const userId = parseRouteParam(params.id);
   const matchId = parseRouteParam(params.matchId);
   const postId = parseRouteParam(params.postId);
+  const matchReturnHref = parseRouteParam(params.matchReturnHref);
+  const postReturnHref = parseRouteParam(params.postReturnHref);
 
   const [statsInfoOpen, setStatsInfoOpen] = useState(false);
   const [levelSheetOpen, setLevelSheetOpen] = useState(false);
@@ -81,13 +85,18 @@ export default function PlayerProfileScreen() {
   const mutualCount = publicStatsQuery.data?.mutualFinishedCount ?? 0;
 
   const exitProfile = useCallback((): void => {
-    const returnRoute = resolvePlayerProfileReturnRoute({ matchId, postId });
+    const returnRoute = resolvePlayerProfileReturnRoute({
+      matchId,
+      postId,
+      matchReturnHref,
+      postReturnHref,
+    });
     if (returnRoute !== '/(app)/discover' || !router.canGoBack()) {
       router.replace(returnRoute as never);
       return;
     }
     router.back();
-  }, [matchId, postId, router]);
+  }, [matchId, matchReturnHref, postId, postReturnHref, router]);
 
   useFocusEffect(
     useCallback(() => {

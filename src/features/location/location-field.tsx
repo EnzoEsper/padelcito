@@ -16,6 +16,8 @@ type LocationFieldProps = {
   onCoordsChange: (coords: Coords | null) => void;
   onFormattedAddressChange: (value: string | null) => void;
   onPlaceIdChange: (value: string | null) => void;
+  /** Inline validation message shown under the place picker. */
+  error?: string | null;
 };
 
 function buildInitialValue(
@@ -42,6 +44,7 @@ export function LocationField({
   onCoordsChange,
   onFormattedAddressChange,
   onPlaceIdChange,
+  error = null,
 }: LocationFieldProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -78,7 +81,9 @@ export function LocationField({
 
       <Pressable
         onPress={() => setPickerOpen(true)}
-        className="h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 flex-row items-center justify-between gap-2 mb-3"
+        className={`h-14 rounded-xl bg-surface-1 border px-4 flex-row items-center justify-between gap-2 ${
+          error !== null ? 'border-[#E8706F]' : 'border-neutral/10'
+        }`}
       >
         <Text
           className={[
@@ -92,12 +97,16 @@ export function LocationField({
         <Ionicons name="map-outline" size={18} color="rgba(228,228,228,0.38)" />
       </Pressable>
 
+      {error !== null ? (
+        <Text className="font-grotesk text-[13px] leading-[18px] text-[#E8706F] mt-2">{error}</Text>
+      ) : null}
+
       <TextInput
         value={venueName}
         onChangeText={onVenueNameChange}
         placeholder="Club Norte · Court 3"
         placeholderTextColor={PLACEHOLDER_COLOR}
-        className="h-14 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
+        className="h-14 mt-3 rounded-xl bg-surface-1 border border-neutral/10 px-4 font-grotesk text-base text-neutral"
       />
 
       <PlacePicker

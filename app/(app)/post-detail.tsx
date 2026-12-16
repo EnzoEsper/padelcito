@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { useMemo } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,24 +7,26 @@ import { Pressable, View, Text } from '@/tw';
 import { useAppAlert } from '@/components/app-alert-dialog';
 import {
   POST_REPORT_REASON_LABELS,
+  POST_STATUS_COLORS,
   POST_STATUS_LABELS,
-  POST_TYPE_LABELS,
-  formatPostDistanceKm,
-  formatPostEventSchedule,
-  isPostContactVerified,
+  buildEditPostRoute,
+  buildModerationReviewRoute,
+  buildPostDetailRoute,
+  type CommunityPostStatus,
 } from '@/features/community/post-display';
-import { buildPostWhatsAppUrl } from '@/features/community/post-whatsapp';
+import { wasPostUnpublished } from '@/features/community/post-lifecycle';
+import { PostAuthorActions } from '@/features/community/components/post-author-actions';
+import { PostDetailContent } from '@/features/community/components/post-detail-content';
+import { PostContactsDetailSection } from '@/features/community/components/post-contacts-detail-section';
 import {
   useArchivePost,
   usePostDetail,
   useReportPost,
 } from '@/features/community/use-posts';
 import { usePostRealtime } from '@/features/community/use-post-realtime';
-import { buildPostImageUrl } from '@/lib/post-storage';
-import { PostFlyerImage } from '@/features/community/components/post-flyer-image';
-import { PostImageViewer } from '@/features/community/components/post-image-viewer';
 import { blockGuardMessage, useBlockPairStatus } from '@/features/blocks/use-user-blocks';
 import { buildPlayerProfileRoute } from '@/features/safety/safety-display';
+import { hrefWithReturn, useOptionalReturnHref, useReturnAwareBack } from '@/lib/app-navigation';
 import { toUserFacingError } from '@/lib/error-message';
 import type { Database } from '@/types/database';
 
@@ -32,7 +34,13 @@ type CommunityPostReportReason = Database['public']['Enums']['community_post_rep
 
 const SCREEN_PADDING = 20;
 const HEADER_BUTTON_SIZE = 44;
-const HEADER_TEXT_INSET = HEADER_BUTTON_SIZE + 12;
+
+/** What a non-published status means for the person looking at the post. */
+const STATUS_BANNER_COPY: Record<Exclude<CommunityPostStatus, 'approved'>, string> = {
+  pending_review: 'Only you and moderators can see this until it is approved.',
+  rejected: 'This event was not published.',
+  archived: 'This event is no longer shown in the feed.',
+};
 
 const C = {
   background: '#0B0B0B',
@@ -55,6 +63,8 @@ const REPORT_REASONS: CommunityPostReportReason[] = [
 
 export default function PostDetailScreen() {
   const router = useRouter();
+  const goBack = useReturnAwareBack();
+  const optionalReturnHref = useOptionalReturnHref();
   const insets = useSafeAreaInsets();
   const appAlert = useAppAlert();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
@@ -72,15 +82,18 @@ export default function PostDetailScreen() {
   const authorBlockStatus = useBlockPairStatus(post?.author_id ?? null);
   const isLoadingPost =
     detailQuery.isPending || (detailQuery.isFetching && post === undefined);
-  const [viewerOpen, setViewerOpen] = useState(false);
-
-  const imageUrl = post !== undefined ? buildPostImageUrl(post.image_path) : null;
   const headerTop = insets.top + 16;
 
-  async function openWhatsApp(): Promise<void> {
-    if (post === undefined || post.status !== 'approved') return;
-    const url = buildPostWhatsAppUrl(post.contact_phone, post);
-    await Linking.openURL(url);
+  /** This page's own href (keeping its return target) so the editor can come back to it. */
+  function currentDetailHref(id: string): string {
+    return optionalReturnHref !== undefined
+      ? (hrefWithReturn(buildPostDetailRoute(id), optionalReturnHref) as string)
+      : buildPostDetailRoute(id);
+  }
+
+  function handleEdit(): void {
+    if (post === undefined) return;
+    router.push(hrefWithReturn(buildEditPostRoute(post.id), currentDetailHref(post.id)));
   }
 
   function handleReport(): void {
@@ -114,7 +127,7 @@ export default function PostDetailScreen() {
         onPress: () => {
           void archivePost
             .mutateAsync(post.id)
-            .then(() => router.back())
+            .then(() => goBack())
             .catch((error: unknown) => {
               const message = error instanceof Error ? error.message : 'Could not archive post.';
               appAlert('Archive failed', message);
@@ -127,7 +140,7 @@ export default function PostDetailScreen() {
   return (
     <View style={styles.root}>
       <Pressable
-        onPress={() => router.back()}
+        onPress={goBack}
         style={[styles.backButton, { top: headerTop, left: SCREEN_PADDING }]}
         className="rounded-xl bg-surface-1 border border-neutral/10 items-center justify-center"
         accessibilityRole="button"
@@ -151,7 +164,7 @@ export default function PostDetailScreen() {
       ) : authorBlockStatus.data?.isBlocked === true && !post.isAuthor ? (
         <View style={styles.centerState}>
           <Text style={styles.errorText}>{blockGuardMessage(authorBlockStatus.data)}</Text>
-          <Pressable onPress={() => router.back()} style={styles.secondaryButton}>
+          <Pressable onPress={goBack} style={styles.secondaryButton}>
             <Text style={styles.secondaryButtonText}>Go back</Text>
           </Pressable>
         </View>
@@ -159,7 +172,8 @@ export default function PostDetailScreen() {
         <ScrollView
           contentContainerStyle={{
             paddingTop: headerTop,
-            paddingBottom: insets.bottom + 120,
+            // Authors get Renew / Edit / Archive stacked in the footer.
+            paddingBottom: insets.bottom + (post?.isAuthor === true ? 200 : 120),
           }}
           refreshControl={
             <RefreshControl
@@ -169,64 +183,81 @@ export default function PostDetailScreen() {
             />
           }
         >
-          <View style={styles.headerMetaRow}>
-            <Text className="font-mono text-[10.5px] tracking-[1.5px] uppercase text-neutral/38">
-              {POST_TYPE_LABELS[post.type].toUpperCase()}
-            </Text>
-          </View>
+          <PostDetailContent
+            post={post}
+            distanceM={post.distanceM}
+            headerAccessory={
+              post.status !== 'approved' ? (
+                <View
+                  style={[
+                    styles.statusBanner,
+                    {
+                      backgroundColor: POST_STATUS_COLORS[post.status].bg,
+                      borderColor: POST_STATUS_COLORS[post.status].bg,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[styles.statusBannerTitle, { color: POST_STATUS_COLORS[post.status].fg }]}
+                  >
+                    {wasPostUnpublished(post) ? 'Unpublished' : POST_STATUS_LABELS[post.status]}
+                  </Text>
+                  <Text style={styles.statusBannerText}>
+                    {post.status === 'rejected' && post.rejection_reason !== null
+                      ? post.rejection_reason
+                      : STATUS_BANNER_COPY[post.status]}
+                  </Text>
+                  {post.isAuthor && post.status === 'rejected' ? (
+                    <Text style={styles.statusBannerText}>
+                      Edit the event to fix it and send it back for review.
+                    </Text>
+                  ) : null}
+                  {post.isModerator && post.status !== 'archived' ? (
+                    <Pressable
+                      onPress={() =>
+                        router.push(
+                          // Return to this page, keeping its own return target if it has one.
+                          hrefWithReturn(
+                            buildModerationReviewRoute(post.id),
+                            currentDetailHref(post.id),
+                          ),
+                        )
+                      }
+                      accessibilityRole="button"
+                      style={styles.statusBannerLink}
+                    >
+                      <Text style={styles.statusBannerLinkText}>Open moderator review</Text>
+                      <Ionicons name="chevron-forward" size={14} color={C.mist} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : undefined
+            }
+          />
 
-          <Text className="font-grotesk font-extrabold text-[30px] text-neutral px-5" style={{ letterSpacing: -0.8 }}>
-            {post.title}
-          </Text>
+          <PostContactsDetailSection post={post} />
 
-          {post.status !== 'approved' ? (
-            <View style={styles.statusBanner}>
-              <Text style={styles.statusBannerTitle}>{POST_STATUS_LABELS[post.status]}</Text>
-              {post.rejection_reason !== null ? (
-                <Text style={styles.statusBannerText}>{post.rejection_reason}</Text>
-              ) : null}
-            </View>
-          ) : null}
-
-          {imageUrl !== null ? (
-            <View style={styles.heroImageWrap}>
-              <PostFlyerImage
-                uri={imageUrl}
-                variant="hero"
-                onPress={() => setViewerOpen(true)}
-              />
-            </View>
+          {post.status === 'approved' && post.isModerator ? (
+            <Pressable
+              onPress={() =>
+                router.push(
+                  hrefWithReturn(buildModerationReviewRoute(post.id), currentDetailHref(post.id)),
+                )
+              }
+              accessibilityRole="button"
+              style={[styles.statusBannerLink, styles.moderatorLink]}
+            >
+              <Ionicons name="shield-outline" size={14} color={C.mist} />
+              <Text style={styles.statusBannerLinkText}>Moderate this event</Text>
+              <Ionicons name="chevron-forward" size={14} color={C.mist} />
+            </Pressable>
           ) : null}
 
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>When</Text>
-            <Text style={styles.sectionValue}>
-              {formatPostEventSchedule(post.event_start, post.event_end)}
+            <Text style={styles.sectionLabel}>
+              Posted by
+              {post.status === 'approved' && post.edited_at !== null ? ' · Edited' : ''}
             </Text>
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Where</Text>
-            <Text style={styles.sectionValue}>
-              {post.venue_name ?? post.formatted_address ?? 'See post image'}
-            </Text>
-            {post.formatted_address !== null && post.venue_name !== null ? (
-              <Text style={styles.sectionHint}>{post.formatted_address}</Text>
-            ) : null}
-            {post.distanceM !== undefined ? (
-              <Text style={styles.sectionHint}>{formatPostDistanceKm(post.distanceM)} away</Text>
-            ) : null}
-          </View>
-
-          {post.description !== null && post.description.length > 0 ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>Details</Text>
-              <Text style={styles.sectionBody}>{post.description}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Organizer</Text>
             {post.status === 'approved' && !post.isAuthor ? (
               <Pressable
                 onPress={() =>
@@ -234,6 +265,7 @@ export default function PostDetailScreen() {
                     buildPlayerProfileRoute({
                       userId: post.author_id,
                       postId: post.id,
+                      postReturnHref: optionalReturnHref,
                     }),
                   )
                 }
@@ -247,25 +279,11 @@ export default function PostDetailScreen() {
                     <Text style={styles.sectionValue}>{post.author?.display_name ?? 'Player'}</Text>
                     <Ionicons name="chevron-forward" size={16} color={C.faint} />
                   </View>
-                  {isPostContactVerified(post.contact_verified_at) ? (
-                    <View style={styles.verifiedRow}>
-                      <Ionicons name="shield-checkmark" size={14} color={C.success} />
-                      <Text style={styles.verifiedText}>Verified contact</Text>
-                    </View>
-                  ) : null}
                 </View>
               </Pressable>
             ) : (
               <View style={styles.organizerRow}>
-                <View style={styles.organizerMeta}>
-                  <Text style={styles.sectionValue}>{post.author?.display_name ?? 'Player'}</Text>
-                  {isPostContactVerified(post.contact_verified_at) ? (
-                    <View style={styles.verifiedRow}>
-                      <Ionicons name="shield-checkmark" size={14} color={C.success} />
-                      <Text style={styles.verifiedText}>Verified contact</Text>
-                    </View>
-                  ) : null}
-                </View>
+                <Text style={styles.sectionValue}>{post.author?.display_name ?? 'Player'}</Text>
               </View>
             )}
           </View>
@@ -280,12 +298,7 @@ export default function PostDetailScreen() {
             </Pressable>
           ) : null}
 
-          {post.status === 'approved' ? (
-            <Pressable onPress={() => void openWhatsApp()} style={styles.primaryButton}>
-              <Ionicons name="logo-whatsapp" size={18} color={C.mist} />
-              <Text style={styles.primaryButtonText}>Contact on WhatsApp</Text>
-            </Pressable>
-          ) : null}
+          {post.isAuthor ? <PostAuthorActions post={post} onEdit={handleEdit} /> : null}
 
           {post.isAuthor && post.status === 'approved' ? (
             <Pressable onPress={handleArchive} style={styles.secondaryButton}>
@@ -295,13 +308,6 @@ export default function PostDetailScreen() {
         </View>
       ) : null}
 
-      {imageUrl !== null ? (
-        <PostImageViewer
-          visible={viewerOpen}
-          uri={imageUrl}
-          onClose={() => setViewerOpen(false)}
-        />
-      ) : null}
     </View>
   );
 }
@@ -316,12 +322,6 @@ const styles = StyleSheet.create({
     zIndex: 10,
     width: HEADER_BUTTON_SIZE,
     height: HEADER_BUTTON_SIZE,
-  },
-  headerMetaRow: {
-    height: HEADER_BUTTON_SIZE,
-    justifyContent: 'center',
-    paddingLeft: SCREEN_PADDING + HEADER_TEXT_INSET,
-    marginBottom: 4,
   },
   centerState: {
     flex: 1,
@@ -342,12 +342,25 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(224,177,91,0.25)',
-    backgroundColor: 'rgba(224,177,91,0.08)',
     gap: 4,
   },
+  statusBannerLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 6,
+    alignSelf: 'flex-start',
+  },
+  moderatorLink: {
+    marginHorizontal: 20,
+    marginTop: 16,
+  },
+  statusBannerLinkText: {
+    color: C.mist,
+    fontFamily: 'HankenGrotesk-Bold',
+    fontSize: 13,
+  },
   statusBannerTitle: {
-    color: C.warning,
     fontFamily: 'Space Mono',
     fontSize: 10,
     letterSpacing: 1,
@@ -358,10 +371,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Hanken Grotesk',
     fontSize: 14,
     lineHeight: 20,
-  },
-  heroImageWrap: {
-    marginTop: 16,
-    paddingHorizontal: 20,
   },
   section: {
     paddingHorizontal: 20,

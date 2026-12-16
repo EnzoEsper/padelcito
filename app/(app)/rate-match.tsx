@@ -4,7 +4,8 @@ import {
   StyleSheet,
   TextInput,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useReturnAwareBack } from '@/lib/app-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ScrollView, View, Text, Pressable } from '@/tw';
@@ -128,7 +129,7 @@ function MemberRatingCard({
 
 export default function RateMatchScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
+  const goBack = useReturnAwareBack();
   const appAlert = useAppAlert();
   const params = useLocalSearchParams<{ matchId?: string }>();
   const matchId = typeof params.matchId === 'string' ? params.matchId : '';
@@ -192,7 +193,7 @@ export default function RateMatchScreen() {
       {
         onSuccess: () => {
           appAlert(copy.successTitle, copy.successMessage, [
-            { text: 'OK', onPress: () => router.back() },
+            { text: 'OK', onPress: () => goBack() },
           ]);
         },
         onError: (submitError) => {
@@ -210,7 +211,7 @@ export default function RateMatchScreen() {
     return (
       <View style={[styles.centerState, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.errorText}>Invalid rating link.</Text>
-        <Pressable onPress={() => router.back()} style={styles.ghostButton}>
+        <Pressable onPress={() => goBack()} style={styles.ghostButton}>
           <Text style={styles.ghostButtonText}>{copy.skipLabel}</Text>
         </Pressable>
       </View>
@@ -229,7 +230,7 @@ export default function RateMatchScreen() {
     return (
       <View style={[styles.centerState, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.errorText}>Could not load match ratings.</Text>
-        <Pressable onPress={() => router.back()} style={styles.ghostButton}>
+        <Pressable onPress={() => goBack()} style={styles.ghostButton}>
           <Text style={styles.ghostButtonText}>{copy.skipLabel}</Text>
         </Pressable>
       </View>
@@ -240,7 +241,7 @@ export default function RateMatchScreen() {
     return (
       <View style={[styles.centerState, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.errorText}>The rating window for this match has closed.</Text>
-        <Pressable onPress={() => router.back()} style={styles.ghostButton}>
+        <Pressable onPress={() => goBack()} style={styles.ghostButton}>
           <Text style={styles.ghostButtonText}>{copy.skipLabel}</Text>
         </Pressable>
       </View>
@@ -252,7 +253,7 @@ export default function RateMatchScreen() {
       <View style={[styles.centerState, { paddingTop: insets.top + 24 }]}>
         <Ionicons name="checkmark-circle-outline" size={40} color={C.success} />
         <Text style={styles.doneTitle}>{copy.doneLabel}</Text>
-        <Pressable onPress={() => router.back()} style={styles.ghostButton}>
+        <Pressable onPress={() => goBack()} style={styles.ghostButton}>
           <Text style={styles.ghostButtonText}>Go back</Text>
         </Pressable>
       </View>
@@ -267,7 +268,7 @@ export default function RateMatchScreen() {
     >
       <View style={styles.header}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => goBack()}
           style={styles.backButton}
           accessibilityLabel="Go back"
           accessibilityRole="button"
@@ -329,7 +330,7 @@ export default function RateMatchScreen() {
             <Text style={styles.submitButtonText}>{copy.submitLabel}</Text>
           )}
         </Pressable>
-        <Pressable onPress={() => router.back()} style={styles.ghostButton}>
+        <Pressable onPress={() => goBack()} style={styles.ghostButton}>
           <Text style={styles.ghostButtonText}>{copy.skipLabel}</Text>
         </Pressable>
       </View>

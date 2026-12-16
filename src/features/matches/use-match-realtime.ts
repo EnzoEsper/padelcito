@@ -4,6 +4,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { applyRealtimeAuth, useAccessToken } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { supabase } from "@/lib/supabase";
+import { uniqueChannelTopic } from "@/lib/realtime-channel";
 import { matchKeys } from "@/features/matches/use-matches";
 
 function createDebouncedInvalidator(
@@ -54,7 +55,7 @@ export function useMatchRealtime(matchId: string | null): void {
       if (cancelled) return;
 
       channel = supabase
-        .channel(channelName)
+        .channel(uniqueChannelTopic(channelName))
         .on(
           "postgres_changes",
           {
@@ -111,7 +112,7 @@ export function useMyMatchesRealtime(userId: string | null): void {
       if (cancelled) return;
 
       channel = supabase
-        .channel(channelName)
+        .channel(uniqueChannelTopic(channelName))
         .on(
           "postgres_changes",
           {
@@ -186,7 +187,7 @@ export function useDiscoverMatchesRealtime(): void {
       if (cancelled) return;
 
       channel = supabase
-        .channel(channelName)
+        .channel(uniqueChannelTopic(channelName))
         .on(
           "postgres_changes",
           {

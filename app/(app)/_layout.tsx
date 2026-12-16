@@ -54,7 +54,7 @@ export default function AppLayout() {
         <View style={styles.tabs}>
           <Tabs
             initialRouteName="profile"
-            screenOptions={{ headerShown: false }}
+            screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: "#0B0B0B" } }}
             tabBar={(props) => <TabBar {...props} />}
           >
         <Tabs.Screen name="discover" />
@@ -72,6 +72,7 @@ export default function AppLayout() {
         <Tabs.Screen name="match-detail" options={{ href: null }} />
         <Tabs.Screen name="post-detail" options={{ href: null }} />
         <Tabs.Screen name="moderation" options={{ href: null }} />
+        <Tabs.Screen name="moderation-review" options={{ href: null }} />
         <Tabs.Screen name="user-reports" options={{ href: null }} />
         <Tabs.Screen name="moderation-banned-users" options={{ href: null }} />
         <Tabs.Screen name="player-profile" options={{ href: null }} />

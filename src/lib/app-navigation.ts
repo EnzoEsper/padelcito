@@ -6,6 +6,7 @@ type AppRouter = ReturnType<typeof useRouter>;
 export const PROFILE_HOME_HREF = '/(app)/profile' as const satisfies Href;
 export const DISCOVER_HOME_HREF = '/(app)/discover' as const satisfies Href;
 export const MATCHES_HOME_HREF = '/(app)/matches' as const satisfies Href;
+export const COMMUNITY_HOME_HREF = '/(app)/community' as const satisfies Href;
 
 export function hrefWithReturn(pathname: string, returnHref: string): Href {
   const separator = pathname.includes('?') ? '&' : '?';
@@ -14,6 +15,18 @@ export function hrefWithReturn(pathname: string, returnHref: string): Href {
 
 export function pushFromProfileTab(router: AppRouter, pathname: string): void {
   router.push(hrefWithReturn(pathname, PROFILE_HOME_HREF));
+}
+
+export function pushFromCommunityTab(router: AppRouter, pathname: string): void {
+  router.push(hrefWithReturn(pathname, COMMUNITY_HOME_HREF));
+}
+
+export function pushFromDiscoverTab(router: AppRouter, pathname: string): void {
+  router.push(hrefWithReturn(pathname, DISCOVER_HOME_HREF));
+}
+
+export function pushFromMatchesTab(router: AppRouter, pathname: string): void {
+  router.push(hrefWithReturn(pathname, MATCHES_HOME_HREF));
 }
 
 function parseReturnHrefParam(value: string | string[] | undefined): string | undefined {

@@ -1,3 +1,4 @@
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -26,6 +27,7 @@ export type Database = {
                   Row: {
                     "circuit_id": string,"id": string,"points": number,"profile_id": string,"rank": number | null,"tournaments_played": number,"updated_at": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "circuit_id": string,"id"?: string,"points"?: number,"profile_id": string,"rank"?: number | null,"tournaments_played"?: number,"updated_at"?: string
                   }
@@ -57,6 +59,7 @@ isOneToOne: false
                   Row: {
                     "created_at": string,"description": string | null,"id": string,"is_active": boolean,"name": string,"organizer_id": string,"points_config": NonNullable<Json>,"season": string | null,"sport_id": string,"updated_at": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "created_at"?: string,"description"?: string | null,"id"?: string,"is_active"?: boolean,"name": string,"organizer_id": string,"points_config"?: NonNullable<Json>,"season"?: string | null,"sport_id": string,"updated_at"?: string
                   }
@@ -84,10 +87,63 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"community_post_contacts": {
+                  Row: {
+                    "confirmed_at": string | null,"confirmed_by": string | null,"created_at": string,"id": string,"is_author_phone": boolean,"label": string | null,"phone": string,"position": number,"post_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"id"?: string,"is_author_phone"?: boolean,"label"?: string | null,"phone": string,"position": number,"post_id": string
+                  }
+                  Update: {
+                    "confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"id"?: string,"is_author_phone"?: boolean,"label"?: string | null,"phone"?: string,"position"?: number,"post_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "community_post_contacts_confirmed_by_fkey"
+      columns: ["confirmed_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "community_post_contacts_confirmed_by_fkey"
+      columns: ["confirmed_by"]
+isOneToOne: false
+      referencedRelation: "public_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "community_post_contacts_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: false
+      referencedRelation: "community_posts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"community_post_divisions": {
+                  Row: {
+                    "age_max": number | null,"age_min": number | null,"category_max": number | null,"category_min": number | null,"category_sum": number | null,"gender": Database["public"]['Enums']["community_post_division_gender"],"id": string,"label": string | null,"position": number,"post_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "age_max"?: number | null,"age_min"?: number | null,"category_max"?: number | null,"category_min"?: number | null,"category_sum"?: number | null,"gender": Database["public"]['Enums']["community_post_division_gender"],"id"?: string,"label"?: string | null,"position": number,"post_id": string
+                  }
+                  Update: {
+                    "age_max"?: number | null,"age_min"?: number | null,"category_max"?: number | null,"category_min"?: number | null,"category_sum"?: number | null,"gender"?: Database["public"]['Enums']["community_post_division_gender"],"id"?: string,"label"?: string | null,"position"?: number,"post_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "community_post_divisions_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: false
+      referencedRelation: "community_posts"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"community_post_reports": {
                   Row: {
                     "comment": string | null,"community_post_id": string,"created_at": string,"id": string,"reason": Database["public"]['Enums']["community_post_report_reason"],"reporter_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "comment"?: string | null,"community_post_id": string,"created_at"?: string,"id"?: string,"reason": Database["public"]['Enums']["community_post_report_reason"],"reporter_id": string
                   }
@@ -117,13 +173,14 @@ isOneToOne: false
                   ]
                 },"community_posts": {
                   Row: {
-                    "author_id": string,"contact_phone": string,"contact_verified_at": string | null,"created_at": string,"description": string | null,"details": NonNullable<Json>,"event_end": string | null,"event_start": string | null,"formatted_address": string | null,"id": string,"image_path": string | null,"location": unknown,"published_at": string | null,"rejection_reason": string | null,"report_count": number,"reviewed_at": string | null,"reviewed_by": string | null,"sport_id": string,"status": Database["public"]['Enums']["community_post_status"],"title": string,"type": Database["public"]['Enums']["community_post_type"],"updated_at": string,"venue_name": string | null
+                    "author_id": string,"bump_count": number,"bumped_at": string | null,"contact_phone": string | null,"contact_verified_at": string | null,"created_at": string,"description": string | null,"details": NonNullable<Json>,"edited_at": string | null,"entry_fee": number | null,"event_end": string | null,"event_start": string | null,"event_start_has_time": boolean,"fee_unit": Database["public"]['Enums']["community_post_fee_unit"] | null,"feed_ranked_at": string | null,"formatted_address": string | null,"golden_point": boolean | null,"guaranteed_matches": number | null,"id": string,"image_path": string | null,"location": unknown,"published_at": string | null,"registration_deadline": string | null,"rejection_reason": string | null,"report_count": number,"review_reason": string,"review_requests_in_window": number,"review_requests_window_start": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"rules_image_paths": (string)[],"rules_note": string | null,"scoring_format": Database["public"]['Enums']["community_post_scoring_format"] | null,"sport_id": string,"status": Database["public"]['Enums']["community_post_status"],"subtype": Database["public"]['Enums']["community_post_subtype"] | null,"subtype_note": string | null,"tags": (Database["public"]['Enums']["community_post_tag"])[],"title": string,"type": Database["public"]['Enums']["community_post_type"],"updated_at": string,"venue_name": string | null
                   }
+                  ComputedFields: never
                   Insert: {
-                    "author_id": string,"contact_phone": string,"contact_verified_at"?: string | null,"created_at"?: string,"description"?: string | null,"details"?: NonNullable<Json>,"event_end"?: string | null,"event_start"?: string | null,"formatted_address"?: string | null,"id"?: string,"image_path"?: string | null,"location": unknown,"published_at"?: string | null,"rejection_reason"?: string | null,"report_count"?: number,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"sport_id": string,"status"?: Database["public"]['Enums']["community_post_status"],"title": string,"type": Database["public"]['Enums']["community_post_type"],"updated_at"?: string,"venue_name"?: string | null
+                    "author_id": string,"bump_count"?: number,"bumped_at"?: string | null,"contact_phone"?: string | null,"contact_verified_at"?: string | null,"created_at"?: string,"description"?: string | null,"details"?: NonNullable<Json>,"edited_at"?: string | null,"entry_fee"?: number | null,"event_end"?: string | null,"event_start"?: string | null,"event_start_has_time"?: boolean,"fee_unit"?: Database["public"]['Enums']["community_post_fee_unit"] | null,"feed_ranked_at"?: never,"formatted_address"?: string | null,"golden_point"?: boolean | null,"guaranteed_matches"?: number | null,"id"?: string,"image_path"?: string | null,"location": unknown,"published_at"?: string | null,"registration_deadline"?: string | null,"rejection_reason"?: string | null,"report_count"?: number,"review_reason"?: string,"review_requests_in_window"?: number,"review_requests_window_start"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"rules_image_paths"?: (string)[],"rules_note"?: string | null,"scoring_format"?: Database["public"]['Enums']["community_post_scoring_format"] | null,"sport_id": string,"status"?: Database["public"]['Enums']["community_post_status"],"subtype"?: Database["public"]['Enums']["community_post_subtype"] | null,"subtype_note"?: string | null,"tags"?: (Database["public"]['Enums']["community_post_tag"])[],"title": string,"type": Database["public"]['Enums']["community_post_type"],"updated_at"?: string,"venue_name"?: string | null
                   }
                   Update: {
-                    "author_id"?: string,"contact_phone"?: string,"contact_verified_at"?: string | null,"created_at"?: string,"description"?: string | null,"details"?: NonNullable<Json>,"event_end"?: string | null,"event_start"?: string | null,"formatted_address"?: string | null,"id"?: string,"image_path"?: string | null,"location"?: unknown,"published_at"?: string | null,"rejection_reason"?: string | null,"report_count"?: number,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"sport_id"?: string,"status"?: Database["public"]['Enums']["community_post_status"],"title"?: string,"type"?: Database["public"]['Enums']["community_post_type"],"updated_at"?: string,"venue_name"?: string | null
+                    "author_id"?: string,"bump_count"?: number,"bumped_at"?: string | null,"contact_phone"?: string | null,"contact_verified_at"?: string | null,"created_at"?: string,"description"?: string | null,"details"?: NonNullable<Json>,"edited_at"?: string | null,"entry_fee"?: number | null,"event_end"?: string | null,"event_start"?: string | null,"event_start_has_time"?: boolean,"fee_unit"?: Database["public"]['Enums']["community_post_fee_unit"] | null,"feed_ranked_at"?: never,"formatted_address"?: string | null,"golden_point"?: boolean | null,"guaranteed_matches"?: number | null,"id"?: string,"image_path"?: string | null,"location"?: unknown,"published_at"?: string | null,"registration_deadline"?: string | null,"rejection_reason"?: string | null,"report_count"?: number,"review_reason"?: string,"review_requests_in_window"?: number,"review_requests_window_start"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"rules_image_paths"?: (string)[],"rules_note"?: string | null,"scoring_format"?: Database["public"]['Enums']["community_post_scoring_format"] | null,"sport_id"?: string,"status"?: Database["public"]['Enums']["community_post_status"],"subtype"?: Database["public"]['Enums']["community_post_subtype"] | null,"subtype_note"?: string | null,"tags"?: (Database["public"]['Enums']["community_post_tag"])[],"title"?: string,"type"?: Database["public"]['Enums']["community_post_type"],"updated_at"?: string,"venue_name"?: string | null
                   }
                   Relationships: [
                     {
@@ -162,6 +219,7 @@ isOneToOne: false
                   Row: {
                     "conversation_id": string,"id": string,"joined_at": string,"last_read_at": string | null,"profile_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "conversation_id": string,"id"?: string,"joined_at"?: string,"last_read_at"?: string | null,"profile_id": string
                   }
@@ -193,6 +251,7 @@ isOneToOne: false
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"match_id": string | null,"title": string | null,"tournament_id": string | null,"type": Database["public"]['Enums']["conversation_type"]
                   }
+                  ComputedFields: never
                   Insert: {
                     "created_at"?: string,"created_by"?: string | null,"id"?: string,"match_id"?: string | null,"title"?: string | null,"tournament_id"?: string | null,"type": Database["public"]['Enums']["conversation_type"]
                   }
@@ -230,6 +289,7 @@ isOneToOne: false
                   Row: {
                     "created_at": string,"id": string,"listing_id": string,"message": string,"responded_at": string | null,"responder_id": string,"status": Database["public"]['Enums']["response_status"]
                   }
+                  ComputedFields: never
                   Insert: {
                     "created_at"?: string,"id"?: string,"listing_id": string,"message": string,"responded_at"?: string | null,"responder_id": string,"status"?: Database["public"]['Enums']["response_status"]
                   }
@@ -261,6 +321,7 @@ isOneToOne: false
                   Row: {
                     "body": string,"closed_at": string | null,"created_at": string,"creator_id": string,"details": NonNullable<Json>,"id": string,"location": unknown,"sport_id": string,"status": Database["public"]['Enums']["listing_status"],"title": string,"type": Database["public"]['Enums']["listing_type"],"updated_at": string,"venue_name": string | null
                   }
+                  ComputedFields: never
                   Insert: {
                     "body": string,"closed_at"?: string | null,"created_at"?: string,"creator_id": string,"details"?: NonNullable<Json>,"id"?: string,"location"?: unknown,"sport_id": string,"status"?: Database["public"]['Enums']["listing_status"],"title": string,"type": Database["public"]['Enums']["listing_type"],"updated_at"?: string,"venue_name"?: string | null
                   }
@@ -292,6 +353,7 @@ isOneToOne: false
                   Row: {
                     "attempt_count": number,"id": string,"left_at": string | null,"match_id": string,"message": string | null,"profile_id": string,"requested_at": string,"responded_at": string | null,"status": Database["public"]['Enums']["participant_status"],"was_late_withdrawal": boolean,"was_removed_by_host": boolean
                   }
+                  ComputedFields: never
                   Insert: {
                     "attempt_count"?: number,"id"?: string,"left_at"?: string | null,"match_id": string,"message"?: string | null,"profile_id": string,"requested_at"?: string,"responded_at"?: string | null,"status"?: Database["public"]['Enums']["participant_status"],"was_late_withdrawal"?: boolean,"was_removed_by_host"?: boolean
                   }
@@ -323,6 +385,7 @@ isOneToOne: false
                   Row: {
                     "age_max": number | null,"age_min": number | null,"cancelled_at": string | null,"capacity": number,"category_max": number,"category_min": number,"court_configs": NonNullable<Json>,"court_count": number,"created_at": string,"description": string | null,"difficulty": Database["public"]['Enums']["match_difficulty"],"duration_minutes": number,"finished_at": string | null,"formatted_address": string | null,"gender_preference": Database["public"]['Enums']["match_gender_preference"],"host_id": string,"id": string,"is_public": boolean,"late_withdrawal_threshold": string,"location": unknown,"open_spots": number,"place_id": string | null,"position_preference": Database["public"]['Enums']["match_position_preference"],"price_per_player": number | null,"skill_max": Database["public"]['Enums']["skill_level"] | null,"skill_min": Database["public"]['Enums']["skill_level"] | null,"sport_id": string,"starts_at": string,"status": Database["public"]['Enums']["match_status"],"title": string,"updated_at": string,"venue_name": string | null,"is_late_match_cancellation": boolean | null
                   }
+                  ComputedFields: "is_late_match_cancellation"
                   Insert: {
                     "age_max"?: number | null,"age_min"?: number | null,"cancelled_at"?: string | null,"capacity": number,"category_max"?: number,"category_min"?: number,"court_configs"?: NonNullable<Json>,"court_count"?: number,"created_at"?: string,"description"?: string | null,"difficulty"?: Database["public"]['Enums']["match_difficulty"],"duration_minutes"?: number,"finished_at"?: string | null,"formatted_address"?: string | null,"gender_preference"?: Database["public"]['Enums']["match_gender_preference"],"host_id": string,"id"?: string,"is_public"?: boolean,"late_withdrawal_threshold"?: string,"location": unknown,"open_spots": number,"place_id"?: string | null,"position_preference"?: Database["public"]['Enums']["match_position_preference"],"price_per_player"?: number | null,"skill_max"?: Database["public"]['Enums']["skill_level"] | null,"skill_min"?: Database["public"]['Enums']["skill_level"] | null,"sport_id": string,"starts_at": string,"status"?: Database["public"]['Enums']["match_status"],"title": string,"updated_at"?: string,"venue_name"?: string | null
                   }
@@ -354,6 +417,7 @@ isOneToOne: false
                   Row: {
                     "body": string,"conversation_id": string,"created_at": string,"id": string,"sender_id": string | null
                   }
+                  ComputedFields: never
                   Insert: {
                     "body": string,"conversation_id": string,"created_at"?: string,"id"?: string,"sender_id"?: string | null
                   }
@@ -385,6 +449,7 @@ isOneToOne: false
                   Row: {
                     "actor_id": string | null,"community_post_id": string | null,"created_at": string,"data": NonNullable<Json>,"id": string,"match_id": string | null,"participant_id": string | null,"read_at": string | null,"recipient_id": string,"type": Database["public"]['Enums']["notification_type"]
                   }
+                  ComputedFields: never
                   Insert: {
                     "actor_id"?: string | null,"community_post_id"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: string,"match_id"?: string | null,"participant_id"?: string | null,"read_at"?: string | null,"recipient_id": string,"type": Database["public"]['Enums']["notification_type"]
                   }
@@ -416,6 +481,7 @@ isOneToOne: false
                   Row: {
                     "id": number,"phone_hash": string,"requested_at": string,"user_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "id"?: never,"phone_hash": string,"requested_at"?: string,"user_id": string
                   }
@@ -429,6 +495,7 @@ isOneToOne: false
                   Row: {
                     "id": number,"requested_at": string,"user_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "id"?: never,"requested_at"?: string,"user_id": string
                   }
@@ -442,6 +509,7 @@ isOneToOne: false
                   Row: {
                     "court_side_preference": Database["public"]['Enums']["match_position_preference"],"created_at": string,"dominant_hand": Database["public"]['Enums']["dominant_hand"],"id": string,"notes": string | null,"padel_category": number,"profile_id": string,"skill_level": Database["public"]['Enums']["skill_level"],"sport_id": string,"years_playing": number | null
                   }
+                  ComputedFields: never
                   Insert: {
                     "court_side_preference"?: Database["public"]['Enums']["match_position_preference"],"created_at"?: string,"dominant_hand"?: Database["public"]['Enums']["dominant_hand"],"id"?: string,"notes"?: string | null,"padel_category"?: number,"profile_id": string,"skill_level"?: Database["public"]['Enums']["skill_level"],"sport_id": string,"years_playing"?: number | null
                   }
@@ -473,6 +541,7 @@ isOneToOne: false
                   Row: {
                     "avatar_url": string | null,"banned_at": string | null,"bio": string | null,"birth_date": string | null,"commitment_count": number,"created_at": string,"display_name": string,"gender": Database["public"]['Enums']["profile_gender"],"home_location": unknown,"id": string,"penalty_count": number,"rating_avg": number | null,"rating_count": number,"reliability_score": number | null,"role": Database["public"]['Enums']["user_role"],"search_radius_m": number,"updated_at": string,"username": string | null,"whatsapp_phone": string | null,"whatsapp_verified_at": string | null
                   }
+                  ComputedFields: never
                   Insert: {
                     "avatar_url"?: string | null,"banned_at"?: string | null,"bio"?: string | null,"birth_date"?: string | null,"commitment_count"?: number,"created_at"?: string,"display_name"?: string,"gender"?: Database["public"]['Enums']["profile_gender"],"home_location"?: unknown,"id": string,"penalty_count"?: number,"rating_avg"?: number | null,"rating_count"?: number,"reliability_score"?: number | null,"role"?: Database["public"]['Enums']["user_role"],"search_radius_m"?: number,"updated_at"?: string,"username"?: string | null,"whatsapp_phone"?: string | null,"whatsapp_verified_at"?: string | null
                   }
@@ -486,6 +555,7 @@ isOneToOne: false
                   Row: {
                     "created_at": string,"device_id": string | null,"enabled": boolean,"expo_push_token": string,"id": string,"platform": string,"updated_at": string,"user_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "created_at"?: string,"device_id"?: string | null,"enabled"?: boolean,"expo_push_token": string,"id"?: string,"platform": string,"updated_at"?: string,"user_id": string
                   }
@@ -499,6 +569,7 @@ isOneToOne: false
                   Row: {
                     "comment": string | null,"context": Database["public"]['Enums']["rating_context"],"created_at": string,"id": string,"match_id": string,"ratee_id": string,"rater_id": string,"stars": number,"tags": (string)[]
                   }
+                  ComputedFields: never
                   Insert: {
                     "comment"?: string | null,"context"?: Database["public"]['Enums']["rating_context"],"created_at"?: string,"id"?: string,"match_id": string,"ratee_id": string,"rater_id": string,"stars": number,"tags"?: (string)[]
                   }
@@ -542,6 +613,7 @@ isOneToOne: false
                   Row: {
                     "comment": string | null,"created_at": string,"id": string,"match_id": string,"participant_id": string | null,"reason_tags": (string)[],"reporter_id": string,"subject_id": string,"type": Database["public"]['Enums']["reliability_event_type"]
                   }
+                  ComputedFields: never
                   Insert: {
                     "comment"?: string | null,"created_at"?: string,"id"?: string,"match_id": string,"participant_id"?: string | null,"reason_tags"?: (string)[],"reporter_id": string,"subject_id": string,"type": Database["public"]['Enums']["reliability_event_type"]
                   }
@@ -591,6 +663,7 @@ isOneToOne: false
                   Row: {
                     "created_at": string,"default_scoring_config": NonNullable<Json>,"icon": string | null,"id": string,"is_active": boolean,"min_players": number,"name": string,"players_per_side": number,"slug": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "created_at"?: string,"default_scoring_config"?: NonNullable<Json>,"icon"?: string | null,"id"?: string,"is_active"?: boolean,"min_players"?: number,"name": string,"players_per_side"?: number,"slug": string
                   }
@@ -604,6 +677,7 @@ isOneToOne: false
                   Row: {
                     "id": string,"label": string,"sort_order": number,"tournament_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "id"?: string,"label": string,"sort_order"?: number,"tournament_id": string
                   }
@@ -623,6 +697,7 @@ isOneToOne: false
                   Row: {
                     "bracket_position": number,"completed_at": string | null,"court_id": string | null,"created_at": string,"id": string,"next_match_id": string | null,"next_match_slot": number | null,"round_number": number,"scheduled_at": string | null,"score": NonNullable<Json>,"side_a_registration_id": string | null,"side_b_registration_id": string | null,"stage_id": string,"started_at": string | null,"status": Database["public"]['Enums']["tournament_match_status"],"updated_at": string,"winner_side": number | null
                   }
+                  ComputedFields: never
                   Insert: {
                     "bracket_position": number,"completed_at"?: string | null,"court_id"?: string | null,"created_at"?: string,"id"?: string,"next_match_id"?: string | null,"next_match_slot"?: number | null,"round_number": number,"scheduled_at"?: string | null,"score"?: NonNullable<Json>,"side_a_registration_id"?: string | null,"side_b_registration_id"?: string | null,"stage_id": string,"started_at"?: string | null,"status"?: Database["public"]['Enums']["tournament_match_status"],"updated_at"?: string,"winner_side"?: number | null
                   }
@@ -666,6 +741,7 @@ isOneToOne: false
                   Row: {
                     "id": string,"partner_name": string | null,"payment_reviewed_at": string | null,"payment_reviewed_by": string | null,"payment_status": Database["public"]['Enums']["payment_status"],"profile_id": string,"receipt_storage_path": string | null,"registered_at": string,"seed": number | null,"status": Database["public"]['Enums']["registration_status"],"team_name": string | null,"tournament_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "id"?: string,"partner_name"?: string | null,"payment_reviewed_at"?: string | null,"payment_reviewed_by"?: string | null,"payment_status"?: Database["public"]['Enums']["payment_status"],"profile_id": string,"receipt_storage_path"?: string | null,"registered_at"?: string,"seed"?: number | null,"status"?: Database["public"]['Enums']["registration_status"],"team_name"?: string | null,"tournament_id": string
                   }
@@ -709,6 +785,7 @@ isOneToOne: false
                   Row: {
                     "created_at": string,"format": Database["public"]['Enums']["tournament_format"],"id": string,"name": string,"stage_number": number,"tournament_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "created_at"?: string,"format": Database["public"]['Enums']["tournament_format"],"id"?: string,"name"?: string,"stage_number": number,"tournament_id": string
                   }
@@ -728,6 +805,7 @@ isOneToOne: false
                   Row: {
                     "games_lost": number,"games_won": number,"id": string,"matches_lost": number,"matches_played": number,"matches_won": number,"points": number,"rank": number | null,"registration_id": string,"sets_lost": number,"sets_won": number,"stage_id": string,"updated_at": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "games_lost"?: number,"games_won"?: number,"id"?: string,"matches_lost"?: number,"matches_played"?: number,"matches_won"?: number,"points"?: number,"rank"?: number | null,"registration_id": string,"sets_lost"?: number,"sets_won"?: number,"stage_id": string,"updated_at"?: string
                   }
@@ -753,6 +831,7 @@ isOneToOne: false
                   Row: {
                     "circuit_id": string | null,"created_at": string,"currency": string,"description": string | null,"entry_fee": number,"format": Database["public"]['Enums']["tournament_format"],"id": string,"is_local": boolean,"location": unknown,"max_registrations": number | null,"name": string,"organizer_id": string,"registration_closes_at": string | null,"registration_opens_at": string | null,"scoring_config": NonNullable<Json>,"source_match_id": string | null,"sport_id": string,"starts_at": string | null,"status": Database["public"]['Enums']["tournament_status"],"updated_at": string,"venue_name": string | null
                   }
+                  ComputedFields: never
                   Insert: {
                     "circuit_id"?: string | null,"created_at"?: string,"currency"?: string,"description"?: string | null,"entry_fee"?: number,"format": Database["public"]['Enums']["tournament_format"],"id"?: string,"is_local"?: boolean,"location"?: unknown,"max_registrations"?: number | null,"name": string,"organizer_id": string,"registration_closes_at"?: string | null,"registration_opens_at"?: string | null,"scoring_config"?: NonNullable<Json>,"source_match_id"?: string | null,"sport_id": string,"starts_at"?: string | null,"status"?: Database["public"]['Enums']["tournament_status"],"updated_at"?: string,"venue_name"?: string | null
                   }
@@ -796,6 +875,7 @@ isOneToOne: false
                   Row: {
                     "blocked_id": string,"blocker_id": string,"created_at": string,"id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "blocked_id": string,"blocker_id": string,"created_at"?: string,"id"?: string
                   }
@@ -809,6 +889,7 @@ isOneToOne: false
                   Row: {
                     "comment": string | null,"community_post_id": string | null,"created_at": string,"id": string,"match_id": string | null,"reason": Database["public"]['Enums']["user_report_reason"],"reported_id": string,"reporter_id": string,"resolved_at": string | null,"reviewed_by": string | null
                   }
+                  ComputedFields: never
                   Insert: {
                     "comment"?: string | null,"community_post_id"?: string | null,"created_at"?: string,"id"?: string,"match_id"?: string | null,"reason": Database["public"]['Enums']["user_report_reason"],"reported_id": string,"reporter_id": string,"resolved_at"?: string | null,"reviewed_by"?: string | null
                   }
@@ -871,8 +952,9 @@ isOneToOne: false
           Views: {
             "public_profiles": {
                   Row: {
-                    "age_years": number | null,"avatar_url": string | null,"bio": string | null,"commitment_count": number | null,"created_at": string | null,"display_name": string | null,"gender": Database["public"]['Enums']["profile_gender"] | null,"id": string | null,"penalty_count": number | null,"rating_avg": number | null,"rating_count": number | null,"reliability_score": number | null,"username": string | null,"whatsapp_verified": boolean | null
+                    "age_years": number | null,"avatar_url": string | null,"bio": string | null,"commitment_count": number,"created_at": string,"display_name": string,"gender": Database["public"]['Enums']["profile_gender"] | null,"id": string,"penalty_count": number,"rating_avg": number | null,"rating_count": number,"reliability_score": number | null,"username": string | null,"whatsapp_verified": boolean | null
                   }
+                  ComputedFields: never
                   Insert: {
                            "age_years"?: never,"avatar_url"?: string | null,"bio"?: string | null,"commitment_count"?: number | null,"created_at"?: string | null,"display_name"?: string | null,"gender"?: never,"id"?: string | null,"penalty_count"?: number | null,"rating_avg"?: number | null,"rating_count"?: number | null,"reliability_score"?: number | null,"username"?: string | null,"whatsapp_verified"?: never
                          }
@@ -885,8 +967,22 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "block_user":
+            "apply_community_post_contacts":
+{ Args: { "p_author_id": string,"p_contacts": Json,"p_post_id": string }; Returns: undefined
+                           },
+"apply_community_post_divisions":
+{ Args: { "p_divisions": Json,"p_post_id": string }; Returns: undefined
+                           },
+"block_user":
 { Args: { "p_blocked_id": string }; Returns: undefined
+                           },
+"bump_community_post":
+{ Args: { "p_post_id": string }; Returns: {
+              "bump_count": number,"bumped_at": string,"next_bump_at": string
+            }[]
+                           },
+"can_manage_community_post":
+{ Args: { "p_post_id": string }; Returns: boolean
                            },
 "can_report_score":
 { Args: { "p_tournament_match_id": string }; Returns: boolean
@@ -894,8 +990,26 @@ isOneToOne: false
 "can_update_tournament_match_score":
 { Args: { "p_tournament_match_id": string }; Returns: boolean
                            },
+"can_view_community_post":
+{ Args: { "p_post_id": string }; Returns: boolean
+                           },
 "clear_severed_participation":
 { Args: { "p_a": string,"p_b": string }; Returns: undefined
+                           },
+"community_post_contacts_snapshot":
+{ Args: { "p_post_id": string }; Returns: Json
+                           },
+"community_post_divisions_snapshot":
+{ Args: { "p_post_id": string }; Returns: Json
+                           },
+"community_post_has_confirmed_contact":
+{ Args: { "p_post_id": string }; Returns: boolean
+                           },
+"community_post_subtype_allowed":
+{ Args: { "p_subtype": Database["public"]['Enums']["community_post_subtype"],"p_type": Database["public"]['Enums']["community_post_type"] }; Returns: boolean
+                           },
+"community_post_trusted_write":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "consume_phone_verify_quota":
 { Args: { "p_phone_hash": string }; Returns: boolean
@@ -968,7 +1082,7 @@ isOneToOne: false
 { Args: { "p_conversation_id": string }; Returns: boolean
                            },
 "is_late_match_cancellation":
-{ Args: { "p_match": Database["public"]['Tables']["matches"]['Row'] }; Returns: boolean
+{ Args: { "p_match": Omit<Database["public"]['Tables']["matches"]['Row'], Database["public"]['Tables']["matches"]['ComputedFields']> }; Returns: boolean
                            },
 "is_listing_open":
 { Args: { "p_listing_id": string }; Returns: boolean
@@ -1035,8 +1149,8 @@ isOneToOne: false
 { Args: { "p_configs": Json,"p_court_count": number }; Returns: boolean
                            },
 "nearby_community_posts":
-{ Args: { "p_lat": number,"p_lng": number,"p_radius_m"?: number,"p_sport_id"?: string,"p_type"?: Database["public"]['Enums']["community_post_type"] }; Returns: {
-              "author_id": string,"distance_m": number,"event_end": string,"event_start": string,"id": string,"image_path": string,"sport_id": string,"title": string,"type": Database["public"]['Enums']["community_post_type"],"venue_name": string
+{ Args: { "p_lat": number,"p_lng": number,"p_radius_m"?: number,"p_sort"?: string,"p_sport_id"?: string,"p_type"?: Database["public"]['Enums']["community_post_type"] }; Returns: {
+              "author_id": string,"distance_m": number,"event_end": string,"event_start": string,"feed_ranked_at": string,"id": string,"image_path": string,"sport_id": string,"title": string,"type": Database["public"]['Enums']["community_post_type"],"venue_name": string
             }[]
                            },
 "nearby_listings":
@@ -1074,11 +1188,26 @@ isOneToOne: false
 "recompute_stage_standings":
 { Args: { "p_stage_id": string }; Returns: undefined
                            },
+"remove_community_post_contact":
+{ Args: { "p_contact_id": string }; Returns: undefined
+                           },
 "report_user":
 { Args: { "p_comment"?: string,"p_community_post_id"?: string,"p_match_id"?: string,"p_reason": Database["public"]['Enums']["user_report_reason"],"p_reported_id": string }; Returns: string
                            },
 "resolve_user_report":
 { Args: { "p_report_id": string }; Returns: undefined
+                           },
+"set_community_post_contact_confirmed":
+{ Args: { "p_confirmed": boolean,"p_contact_id": string }; Returns: undefined
+                           },
+"set_community_post_contacts":
+{ Args: { "p_contacts": Json,"p_post_id": string }; Returns: undefined
+                           },
+"set_community_post_divisions":
+{ Args: { "p_divisions": Json,"p_post_id": string }; Returns: undefined
+                           },
+"set_community_post_trusted_write":
+{ Args: { "p_on": boolean }; Returns: undefined
                            },
 "set_user_banned":
 { Args: { "p_banned": boolean,"p_user_id": string }; Returns: undefined
@@ -1095,12 +1224,17 @@ isOneToOne: false
 "unblock_user":
 { Args: { "p_blocked_id": string }; Returns: undefined
                            },
+"update_community_post":
+{ Args: { "p_contacts"?: Json,"p_divisions"?: Json,"p_expected_updated_at"?: string,"p_patch": Json,"p_post_id": string }; Returns: {
+              "requires_review": boolean,"status": Database["public"]['Enums']["community_post_status"]
+            }[]
+                           },
 "users_are_blocked":
 { Args: { "p_user_a": string,"p_user_b": string }; Returns: boolean
                            }
           }
           Enums: {
-            "community_post_report_reason": "spam"|"inappropriate"|"scam"|"misleading"|"other","community_post_status": "pending_review"|"approved"|"rejected"|"archived","community_post_type": "tournament"|"training","conversation_type": "match"|"direct"|"tournament","court_format": "singles"|"doubles","court_structure": "glass"|"panoramic"|"concrete","court_surface": "grass"|"concrete","court_type": "indoor"|"outdoor"|"semi_indoor","dominant_hand": "unspecified"|"right"|"left"|"ambidextrous","listing_status": "open"|"closed"|"archived","listing_type": "training_partner"|"team_search"|"coaching_offer","match_difficulty": "friendly"|"competitive","match_gender_preference": "male"|"female"|"mixed","match_position_preference": "any"|"drive"|"backhand","match_status": "open"|"full"|"in_progress"|"finished"|"cancelled","notification_type": "join_request"|"join_accepted"|"join_rejected"|"participant_withdrawn"|"participant_removed"|"match_cancelled"|"rating_request"|"join_request_cancelled"|"community_post_approved"|"community_post_rejected"|"community_post_submitted"|"user_reported"|"user_banned","participant_status": "pending"|"accepted"|"rejected"|"withdrawn"|"removed"|"cancelled","payment_status": "not_required"|"pending_proof"|"under_review"|"verified"|"rejected","profile_gender": "unspecified"|"male"|"female"|"hidden","rating_context": "standard"|"late_withdrawal"|"host_removal","registration_status": "pending"|"approved"|"rejected"|"withdrawn","reliability_event_type": "late_withdrawal"|"host_removal"|"late_cancellation","response_status": "pending"|"accepted"|"declined","skill_level": "beginner"|"intermediate"|"advanced"|"expert"|"pro","tournament_format": "single_elimination"|"round_robin"|"group_stage_knockout","tournament_match_status": "scheduled"|"on_court"|"completed"|"walkover"|"cancelled","tournament_status": "draft"|"registration_open"|"registration_closed"|"in_progress"|"completed"|"cancelled","user_report_reason": "harassment"|"inappropriate"|"spam"|"scam"|"safety"|"other","user_role": "member"|"moderator"|"admin"
+            "community_post_division_gender": "male"|"female"|"mixed"|"open","community_post_fee_unit": "per_player"|"per_pair"|"per_team","community_post_report_reason": "spam"|"inappropriate"|"scam"|"misleading"|"other","community_post_scoring_format": "best_of_3_sets"|"two_sets_super_tiebreak"|"one_set_6"|"one_set_9"|"timed_or_points"|"other","community_post_status": "pending_review"|"approved"|"rejected"|"archived","community_post_subtype": "elimination"|"traditional"|"round_robin"|"americano"|"teams"|"mexicano"|"pozo"|"mixer"|"pairs"|"ladder"|"clinic"|"group_class"|"camp"|"coach_course"|"exhibition"|"festival"|"corporate"|"other"|"suma","community_post_tag": "welcome_kit"|"tshirt"|"new_balls"|"hydration"|"fruit_snacks"|"food"|"drinks"|"physio"|"photographer"|"streaming"|"referee"|"buffet"|"indoor_courts"|"cash_prizes"|"product_prizes"|"trophies"|"raffles"|"ranking_points"|"third_time"|"music_dj"|"night"|"networking"|"charity"|"express"|"beginner_friendly"|"featured_pros"|"sponsors","community_post_type": "tournament"|"training"|"social"|"league"|"special_event","conversation_type": "match"|"direct"|"tournament","court_format": "singles"|"doubles","court_structure": "glass"|"panoramic"|"concrete","court_surface": "grass"|"concrete","court_type": "indoor"|"outdoor"|"semi_indoor","dominant_hand": "unspecified"|"right"|"left"|"ambidextrous","listing_status": "open"|"closed"|"archived","listing_type": "training_partner"|"team_search"|"coaching_offer","match_difficulty": "friendly"|"competitive","match_gender_preference": "male"|"female"|"mixed","match_position_preference": "any"|"drive"|"backhand","match_status": "open"|"full"|"in_progress"|"finished"|"cancelled","notification_type": "join_request"|"join_accepted"|"join_rejected"|"participant_withdrawn"|"participant_removed"|"match_cancelled"|"rating_request"|"join_request_cancelled"|"community_post_approved"|"community_post_rejected"|"community_post_submitted"|"user_reported"|"user_banned","participant_status": "pending"|"accepted"|"rejected"|"withdrawn"|"removed"|"cancelled","payment_status": "not_required"|"pending_proof"|"under_review"|"verified"|"rejected","profile_gender": "unspecified"|"male"|"female"|"hidden","rating_context": "standard"|"late_withdrawal"|"host_removal","registration_status": "pending"|"approved"|"rejected"|"withdrawn","reliability_event_type": "late_withdrawal"|"host_removal"|"late_cancellation","response_status": "pending"|"accepted"|"declined","skill_level": "beginner"|"intermediate"|"advanced"|"expert"|"pro","tournament_format": "single_elimination"|"round_robin"|"group_stage_knockout","tournament_match_status": "scheduled"|"on_court"|"completed"|"walkover"|"cancelled","tournament_status": "draft"|"registration_open"|"registration_closed"|"in_progress"|"completed"|"cancelled","user_report_reason": "harassment"|"inappropriate"|"spam"|"scam"|"safety"|"other","user_role": "member"|"moderator"|"admin"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1220,7 +1354,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "community_post_report_reason": ["spam", "inappropriate", "scam", "misleading", "other"],"community_post_status": ["pending_review", "approved", "rejected", "archived"],"community_post_type": ["tournament", "training"],"conversation_type": ["match", "direct", "tournament"],"court_format": ["singles", "doubles"],"court_structure": ["glass", "panoramic", "concrete"],"court_surface": ["grass", "concrete"],"court_type": ["indoor", "outdoor", "semi_indoor"],"dominant_hand": ["unspecified", "right", "left", "ambidextrous"],"listing_status": ["open", "closed", "archived"],"listing_type": ["training_partner", "team_search", "coaching_offer"],"match_difficulty": ["friendly", "competitive"],"match_gender_preference": ["male", "female", "mixed"],"match_position_preference": ["any", "drive", "backhand"],"match_status": ["open", "full", "in_progress", "finished", "cancelled"],"notification_type": ["join_request", "join_accepted", "join_rejected", "participant_withdrawn", "participant_removed", "match_cancelled", "rating_request", "join_request_cancelled", "community_post_approved", "community_post_rejected", "community_post_submitted", "user_reported", "user_banned"],"participant_status": ["pending", "accepted", "rejected", "withdrawn", "removed", "cancelled"],"payment_status": ["not_required", "pending_proof", "under_review", "verified", "rejected"],"profile_gender": ["unspecified", "male", "female", "hidden"],"rating_context": ["standard", "late_withdrawal", "host_removal"],"registration_status": ["pending", "approved", "rejected", "withdrawn"],"reliability_event_type": ["late_withdrawal", "host_removal", "late_cancellation"],"response_status": ["pending", "accepted", "declined"],"skill_level": ["beginner", "intermediate", "advanced", "expert", "pro"],"tournament_format": ["single_elimination", "round_robin", "group_stage_knockout"],"tournament_match_status": ["scheduled", "on_court", "completed", "walkover", "cancelled"],"tournament_status": ["draft", "registration_open", "registration_closed", "in_progress", "completed", "cancelled"],"user_report_reason": ["harassment", "inappropriate", "spam", "scam", "safety", "other"],"user_role": ["member", "moderator", "admin"]
+            "community_post_division_gender": ["male", "female", "mixed", "open"],"community_post_fee_unit": ["per_player", "per_pair", "per_team"],"community_post_report_reason": ["spam", "inappropriate", "scam", "misleading", "other"],"community_post_scoring_format": ["best_of_3_sets", "two_sets_super_tiebreak", "one_set_6", "one_set_9", "timed_or_points", "other"],"community_post_status": ["pending_review", "approved", "rejected", "archived"],"community_post_subtype": ["elimination", "traditional", "round_robin", "americano", "teams", "mexicano", "pozo", "mixer", "pairs", "ladder", "clinic", "group_class", "camp", "coach_course", "exhibition", "festival", "corporate", "other", "suma"],"community_post_tag": ["welcome_kit", "tshirt", "new_balls", "hydration", "fruit_snacks", "food", "drinks", "physio", "photographer", "streaming", "referee", "buffet", "indoor_courts", "cash_prizes", "product_prizes", "trophies", "raffles", "ranking_points", "third_time", "music_dj", "night", "networking", "charity", "express", "beginner_friendly", "featured_pros", "sponsors"],"community_post_type": ["tournament", "training", "social", "league", "special_event"],"conversation_type": ["match", "direct", "tournament"],"court_format": ["singles", "doubles"],"court_structure": ["glass", "panoramic", "concrete"],"court_surface": ["grass", "concrete"],"court_type": ["indoor", "outdoor", "semi_indoor"],"dominant_hand": ["unspecified", "right", "left", "ambidextrous"],"listing_status": ["open", "closed", "archived"],"listing_type": ["training_partner", "team_search", "coaching_offer"],"match_difficulty": ["friendly", "competitive"],"match_gender_preference": ["male", "female", "mixed"],"match_position_preference": ["any", "drive", "backhand"],"match_status": ["open", "full", "in_progress", "finished", "cancelled"],"notification_type": ["join_request", "join_accepted", "join_rejected", "participant_withdrawn", "participant_removed", "match_cancelled", "rating_request", "join_request_cancelled", "community_post_approved", "community_post_rejected", "community_post_submitted", "user_reported", "user_banned"],"participant_status": ["pending", "accepted", "rejected", "withdrawn", "removed", "cancelled"],"payment_status": ["not_required", "pending_proof", "under_review", "verified", "rejected"],"profile_gender": ["unspecified", "male", "female", "hidden"],"rating_context": ["standard", "late_withdrawal", "host_removal"],"registration_status": ["pending", "approved", "rejected", "withdrawn"],"reliability_event_type": ["late_withdrawal", "host_removal", "late_cancellation"],"response_status": ["pending", "accepted", "declined"],"skill_level": ["beginner", "intermediate", "advanced", "expert", "pro"],"tournament_format": ["single_elimination", "round_robin", "group_stage_knockout"],"tournament_match_status": ["scheduled", "on_court", "completed", "walkover", "cancelled"],"tournament_status": ["draft", "registration_open", "registration_closed", "in_progress", "completed", "cancelled"],"user_report_reason": ["harassment", "inappropriate", "spam", "scam", "safety", "other"],"user_role": ["member", "moderator", "admin"]
           }
         }
 } as const

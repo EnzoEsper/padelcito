@@ -22,7 +22,7 @@ This is the concise working constitution for incremental Spec-Driven Development
 
 ## Canonical references
 
-- AI constraints and detailed app/backend contracts: [`../../ai-architecture-context.md`](../../ai-architecture-context.md), [`../../AGENTS.md`](../../AGENTS.md), [`../../CLAUDE.md`](../../CLAUDE.md), and [`../../.cursorrules`](../../.cursorrules).
+- AI constraints and detailed app/backend contracts: [`../../ai-architecture-context.md`](../../ai-architecture-context.md), domain modules in `docs/context/*.md`, [`../../AGENTS.md`](../../AGENTS.md), [`../../CLAUDE.md`](../../CLAUDE.md), and [`../../.cursorrules`](../../.cursorrules).
 - Domain architecture and current product/design truth: [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md), [`../../DESIGN.md`](../../DESIGN.md), [`../../docs/decisions.md`](../../docs/decisions.md), and `docs/m*-control-checklist.md`.
 - Operational guides: `docs/places-setup.md`, `docs/push-setup.md`, `docs/store-readiness-checklist.md`, `docs/legal/`, and `docs/padel-categories.md`.
 - Database truth: ordered SQL files in `supabase/migrations/`; generated client types in `src/types/database.ts`.

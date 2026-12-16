@@ -1,23 +1,24 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { FlashList, Pressable, View, Text, TextInput } from '@/tw';
-import { useAppAlert } from '@/components/app-alert-dialog';
+import { FlashList, Pressable, View, Text } from '@/tw';
+import { SegmentedControl } from '@/features/matches/create-match/components/segmented-control';
 import {
-  POST_STATUS_LABELS,
-  POST_TYPE_LABELS,
+  buildModerationReviewRoute,
   buildModerationRoute,
-  buildPostDetailRoute,
+  countUnconfirmedContacts,
   formatPostEventSchedule,
+  formatPostTypeLine,
+  formatUnconfirmedContactsLabel,
+  hasConfirmedOrganizerContact,
+  postHasEventTime,
 } from '@/features/community/post-display';
 import { useAuxScreenReturnChain } from '@/lib/app-navigation';
 import {
-  useBanPostAuthor,
-  useModeratePost,
   useModerationQueue,
   useProfileContactGate,
+  useUnconfirmedContactsQueue,
 } from '@/features/community/use-posts';
 import { CachedRemoteImage } from '@/components/cached-remote-image';
 import { buildPostImageUrl } from '@/lib/post-storage';
@@ -28,305 +29,264 @@ import type { PostSummary } from '@/features/community/use-posts';
 const C = {
   background: '#0B0B0B',
   surface1: '#141417',
+  surface3: '#232429',
   mist: '#E4E4E4',
   dim: 'rgba(228,228,228,0.60)',
   faint: 'rgba(228,228,228,0.38)',
   hair: 'rgba(228,228,228,0.10)',
   warning: '#E0B15B',
   success: '#5BE0A6',
+  danger: '#E8706F',
+  blueHi: '#8FA0E8',
 } as const;
 
-type ModerationCardProps = {
-  post: PostSummary;
-  isRejecting: boolean;
-  isAuthorBanned: boolean;
-  rejectReason: string;
-  onRejectReasonChange: (value: string) => void;
-  onStartReject: () => void;
-  onCancelReject: () => void;
-  onApprove: () => void;
-  onReject: () => void;
-  onBan: () => void;
-  onUnban: () => void;
-  onPreview: () => void;
+type QueueTab = 'pending_review' | 'rejected' | 'unconfirmed_contacts';
+
+type Readiness = {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  background: string;
 };
 
-function ModerationCard({
-  post,
-  isRejecting,
-  isAuthorBanned,
-  rejectReason,
-  onRejectReasonChange,
-  onStartReject,
-  onCancelReject,
-  onApprove,
-  onReject,
-  onBan,
-  onUnban,
-  onPreview,
-}: ModerationCardProps) {
+/** The single next step for a queued post, so the list can be triaged at a glance. */
+function resolveReadiness(post: PostSummary, isAuthorBanned: boolean): Readiness {
+  if (isAuthorBanned) {
+    return {
+      label: 'Author banned',
+      icon: 'ban-outline',
+      color: C.danger,
+      background: 'rgba(232,112,111,0.12)',
+    };
+  }
+  if (post.status === 'rejected') {
+    return {
+      label: 'Rejected',
+      icon: 'close-circle-outline',
+      color: C.dim,
+      background: C.surface3,
+    };
+  }
+  if (post.status === 'approved') {
+    return {
+      label: formatUnconfirmedContactsLabel(countUnconfirmedContacts(post.contacts)),
+      icon: 'logo-whatsapp',
+      color: C.warning,
+      background: 'rgba(224,177,91,0.12)',
+    };
+  }
+  if (!hasConfirmedOrganizerContact(post.contacts)) {
+    return {
+      label: 'Verify organizer number',
+      icon: 'logo-whatsapp',
+      color: C.warning,
+      background: 'rgba(224,177,91,0.12)',
+    };
+  }
+  return {
+    label: 'Ready to approve',
+    icon: 'checkmark-circle-outline',
+    color: C.success,
+    background: 'rgba(91,224,166,0.12)',
+  };
+}
+
+const EMPTY_STATES: Record<
+  QueueTab,
+  { icon: keyof typeof Ionicons.glyphMap; title: string; text: string }
+> = {
+  pending_review: {
+    icon: 'checkmark-done-outline',
+    title: 'All caught up',
+    text: 'New submissions appear here as soon as they arrive.',
+  },
+  rejected: {
+    icon: 'file-tray-outline',
+    title: 'No rejected events',
+    text: 'Events you reject stay here so they can be reconsidered.',
+  },
+  unconfirmed_contacts: {
+    icon: 'shield-checkmark-outline',
+    title: 'All numbers verified',
+    text: 'Extra organizer numbers on live events appear here until you confirm or remove them.',
+  },
+};
+
+function formatWaitingTime(createdAt: string): string {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60_000));
+  if (minutes < 60) return `${Math.max(1, minutes)} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? '1 day ago' : `${days} days ago`;
+}
+
+type QueueCardProps = {
+  post: PostSummary;
+  isAuthorBanned: boolean;
+  onPress: () => void;
+};
+
+function QueueCard({ post, isAuthorBanned, onPress }: QueueCardProps) {
   const imageUrl = buildPostImageUrl(post.image_path);
+  const readiness = resolveReadiness(post, isAuthorBanned);
+  const schedule = formatPostEventSchedule(
+    post.event_start,
+    post.event_end,
+    postHasEventTime(post),
+  );
 
   return (
-    <View style={styles.card}>
+    <Pressable
+      onPress={onPress}
+      style={styles.card}
+      accessibilityRole="button"
+      accessibilityLabel={`Review ${post.title}. ${readiness.label}`}
+    >
       {imageUrl !== null ? (
-        <CachedRemoteImage uri={imageUrl} style={styles.cardImage} contentFit="cover" />
-      ) : null}
+        <CachedRemoteImage uri={imageUrl} style={styles.thumb} contentFit="cover" />
+      ) : (
+        <View style={[styles.thumb, styles.thumbPlaceholder]}>
+          <Ionicons name="image-outline" size={20} color={C.faint} />
+        </View>
+      )}
 
       <View style={styles.cardBody}>
-        <View style={styles.cardMetaRow}>
-          <Text style={styles.typeChip}>{POST_TYPE_LABELS[post.type]}</Text>
-          <Text style={styles.statusChip}>{POST_STATUS_LABELS[post.status]}</Text>
+        <Text style={styles.typeLine} numberOfLines={1}>
+          {formatPostTypeLine(post.type, post.subtype, post.subtype_note)}
+        </Text>
+        <Text style={styles.cardTitle} numberOfLines={2}>
+          {post.title}
+        </Text>
+        <Text style={styles.cardSub} numberOfLines={1}>
+          {schedule}
+        </Text>
+        <Text style={styles.cardSub} numberOfLines={1}>
+          {post.author?.display_name ?? 'Player'} ·{' '}
+          {post.status === 'approved'
+            ? `Live · ${formatWaitingTime(post.published_at ?? post.created_at)}`
+            : formatWaitingTime(post.created_at)}
+        </Text>
+
+        <View style={styles.pillRow}>
+          <View style={[styles.pill, { backgroundColor: readiness.background }]}>
+            <Ionicons name={readiness.icon} size={13} color={readiness.color} />
+            <Text style={[styles.pillText, { color: readiness.color }]}>{readiness.label}</Text>
+          </View>
           {post.report_count > 0 ? (
-            <Text style={styles.reportChip}>{post.report_count} reports</Text>
-          ) : null}
-          {isAuthorBanned ? <Text style={styles.bannedChip}>Author banned</Text> : null}
-        </View>
-
-        <Text style={styles.cardTitle}>{post.title}</Text>
-        <Text style={styles.cardSub}>
-          {formatPostEventSchedule(post.event_start, post.event_end)}
-        </Text>
-        <Text style={styles.cardSub}>
-          {post.venue_name ?? post.formatted_address ?? 'No venue label'}
-        </Text>
-        <Text style={styles.cardSub}>By {post.author?.display_name ?? 'Player'}</Text>
-
-        <Pressable onPress={onPreview}>
-          <Text style={styles.previewLink}>Open preview</Text>
-        </Pressable>
-
-        {isRejecting ? (
-          <View style={styles.rejectBox}>
-            <TextInput
-              value={rejectReason}
-              onChangeText={onRejectReasonChange}
-              placeholder="Reason for rejection"
-              placeholderTextColor={C.faint}
-              multiline
-              style={styles.rejectInput}
-            />
-            <View style={styles.actionRow}>
-              <Pressable onPress={onCancelReject} style={styles.secondaryAction}>
-                <Text style={styles.secondaryActionText}>Cancel</Text>
-              </Pressable>
-              <Pressable onPress={onReject} style={styles.rejectAction}>
-                <Text style={styles.rejectActionText}>Confirm reject</Text>
-              </Pressable>
+            <View style={[styles.pill, { backgroundColor: 'rgba(232,112,111,0.12)' }]}>
+              <Ionicons name="flag-outline" size={13} color={C.danger} />
+              <Text style={[styles.pillText, { color: C.danger }]}>
+                {post.report_count === 1 ? '1 report' : `${post.report_count} reports`}
+              </Text>
             </View>
-          </View>
-        ) : (
-          <View style={styles.actionRow}>
-            <Pressable onPress={onApprove} style={styles.approveAction}>
-              <Text style={styles.approveActionText}>Approve</Text>
-            </Pressable>
-            <Pressable onPress={onStartReject} style={styles.rejectAction}>
-              <Text style={styles.rejectActionText}>Reject</Text>
-            </Pressable>
-            {isAuthorBanned ? (
-              <Pressable onPress={onUnban} style={styles.unbanAction}>
-                <Text style={styles.unbanActionText}>Unban author</Text>
-              </Pressable>
-            ) : (
-              <Pressable onPress={onBan} style={styles.secondaryAction}>
-                <Text style={styles.secondaryActionText}>Ban author</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+          ) : null}
+        </View>
       </View>
-    </View>
+
+      <Ionicons name="chevron-forward" size={18} color={C.faint} style={styles.chevron} />
+    </Pressable>
   );
 }
 
 export default function ModerationScreen() {
-  const router = useRouter();
   const { goBack, pushWithCurrentAsReturn } = useAuxScreenReturnChain(buildModerationRoute());
   const insets = useSafeAreaInsets();
-  const appAlert = useAppAlert();
   const contactGate = useProfileContactGate();
-  const queueQuery = useModerationQueue();
-  const moderatePost = useModeratePost();
-  const banAuthor = useBanPostAuthor();
-  const bannedUsersQuery = useBannedUsers({ enabled: contactGate.data?.isModerator === true });
-  const [rejectingId, setRejectingId] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-
   const isModerator = contactGate.data?.isModerator === true;
-  const posts = useMemo(() => queueQuery.data ?? [], [queueQuery.data]);
+  const reviewQuery = useModerationQueue({ enabled: isModerator });
+  const contactsQuery = useUnconfirmedContactsQueue({ enabled: isModerator });
+  const bannedUsersQuery = useBannedUsers({ enabled: isModerator });
+  const [tab, setTab] = useState<QueueTab>('pending_review');
+
+  const queueQuery = tab === 'unconfirmed_contacts' ? contactsQuery : reviewQuery;
+  const posts = useMemo(() => reviewQuery.data ?? [], [reviewQuery.data]);
+  const contactPosts = useMemo(() => contactsQuery.data ?? [], [contactsQuery.data]);
   const bannedUserIds = useMemo(
     () => new Set((bannedUsersQuery.data ?? []).map((user) => user.user_id)),
     [bannedUsersQuery.data],
   );
 
-  const sortedPosts = useMemo(
-    () =>
-      [...posts].sort(
-        (a, b) => b.report_count - a.report_count || a.created_at.localeCompare(b.created_at),
-      ),
+  const pendingCount = useMemo(
+    () => posts.filter((post) => post.status === 'pending_review').length,
     [posts],
   );
+  const rejectedCount = posts.length - pendingCount;
 
-  const handleApprove = useCallback(
-    async (postId: string): Promise<void> => {
-      try {
-        await moderatePost.mutateAsync({ postId, status: 'approved' });
-        appAlert('Approved', 'The post is now public.');
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Could not approve post.';
-        appAlert('Approve failed', message);
-      }
-    },
-    [appAlert, moderatePost],
-  );
-
-  const handleReject = useCallback(
-    async (postId: string): Promise<void> => {
-      const reason = rejectReason.trim();
-      if (reason.length === 0) {
-        appAlert('Reason required', 'Add a short rejection reason for the author.');
-        return;
-      }
-
-      try {
-        await moderatePost.mutateAsync({
-          postId,
-          status: 'rejected',
-          rejectionReason: reason,
-        });
-        setRejectingId(null);
-        setRejectReason('');
-        appAlert('Rejected', 'The author was notified.');
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Could not reject post.';
-        appAlert('Reject failed', message);
-      }
-    },
-    [appAlert, moderatePost, rejectReason],
-  );
-
-  const handleBan = useCallback(
-    (authorId: string, authorName: string): void => {
-      appAlert('Ban author', `Ban ${authorName} from the platform?`, [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Ban',
-          style: 'destructive',
-          onPress: () => {
-            void banAuthor
-              .mutateAsync({ userId: authorId, banned: true })
-              .then(() =>
-                appAlert(
-                  'Banned',
-                  'The user has been banned. Their matches have been cancelled and open reports resolved.',
-                  [
-                    { text: 'OK', style: 'cancel' },
-                    {
-                      text: 'View banned users',
-                      onPress: () => pushWithCurrentAsReturn(buildModerationBannedUsersRoute()),
-                    },
-                  ],
-                ),
-              )
-              .catch((error: unknown) => {
-                const message = error instanceof Error ? error.message : 'Could not ban user.';
-                appAlert('Ban failed', message);
-              });
-          },
-        },
-      ]);
-    },
-    [appAlert, banAuthor, pushWithCurrentAsReturn],
-  );
-
-  const handleUnban = useCallback(
-    (authorId: string, authorName: string): void => {
-      appAlert(
-        'Unban author',
-        `Unban ${authorName}? They will be able to create matches and posts again.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Unban',
-            onPress: () => {
-              void banAuthor
-                .mutateAsync({ userId: authorId, banned: false })
-                .then(() => appAlert('Unbanned', `${authorName} can use the platform again.`))
-                .catch((error: unknown) => {
-                  const message = error instanceof Error ? error.message : 'Could not unban user.';
-                  appAlert('Unban failed', message);
-                });
-            },
-          },
-        ],
-      );
-    },
-    [appAlert, banAuthor],
+  // Review tabs: reported posts first, then the ones waiting longest.
+  // Numbers tab: already ordered by the soonest event, since urgency follows the event date.
+  const visiblePosts = useMemo(
+    () =>
+      tab === 'unconfirmed_contacts'
+        ? contactPosts
+        : posts
+            .filter((post) => post.status === tab)
+            .sort(
+              (a, b) =>
+                b.report_count - a.report_count || a.created_at.localeCompare(b.created_at),
+            ),
+    [contactPosts, posts, tab],
   );
 
   const renderItem = useCallback(
     ({ item }: { item: PostSummary }) => (
-      <ModerationCard
+      <QueueCard
         post={item}
-        isRejecting={rejectingId === item.id}
         isAuthorBanned={bannedUserIds.has(item.author_id)}
-        rejectReason={rejectingId === item.id ? rejectReason : ''}
-        onRejectReasonChange={setRejectReason}
-        onStartReject={() => {
-          setRejectingId(item.id);
-          setRejectReason('');
-        }}
-        onCancelReject={() => {
-          setRejectingId(null);
-          setRejectReason('');
-        }}
-        onApprove={() => void handleApprove(item.id)}
-        onReject={() => void handleReject(item.id)}
-        onBan={() => handleBan(item.author_id, item.author?.display_name ?? 'author')}
-        onUnban={() => handleUnban(item.author_id, item.author?.display_name ?? 'author')}
-        onPreview={() => router.push(buildPostDetailRoute(item.id))}
+        onPress={() => pushWithCurrentAsReturn(buildModerationReviewRoute(item.id))}
       />
     ),
-    [
-      bannedUserIds,
-      handleApprove,
-      handleBan,
-      handleReject,
-      handleUnban,
-      rejectReason,
-      rejectingId,
-      router,
-    ],
+    [bannedUserIds, pushWithCurrentAsReturn],
   );
 
   const keyExtractor = useCallback((item: PostSummary) => item.id, []);
 
   const listHeader = useMemo(
     () => (
-      <View className="px-5 pb-5">
-        <Pressable onPress={goBack} style={styles.backLink}>
-          <Ionicons name="chevron-back" size={20} color={C.mist} />
-          <Text style={styles.backText}>Back</Text>
-        </Pressable>
+      <View className="px-5 pb-4">
+        <View style={styles.headerRow}>
+          <Pressable
+            onPress={goBack}
+            className="w-11 h-11 rounded-xl bg-surface-1 border border-neutral/10 items-center justify-center"
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="chevron-back" size={22} color={C.mist} />
+          </Pressable>
+          <Pressable
+            onPress={() => pushWithCurrentAsReturn(buildModerationBannedUsersRoute())}
+            style={styles.headerLink}
+            accessibilityRole="button"
+          >
+            <Ionicons name="ban-outline" size={15} color={C.blueHi} />
+            <Text style={styles.headerLinkText}>Banned users</Text>
+          </Pressable>
+        </View>
 
-        <Text className="font-mono text-[10.5px] tracking-[1.5px] uppercase text-neutral/38 mb-1 mt-4">
-          MODERATION
-        </Text>
-        <Text className="font-grotesk font-extrabold text-[30px] text-neutral" style={{ letterSpacing: -0.8 }}>
+        <Text
+          className="font-grotesk font-extrabold text-[28px] text-neutral mt-4"
+          style={{ letterSpacing: -0.8 }}
+        >
           Review queue
         </Text>
-        <Text className="font-grotesk text-sm text-neutral/55 mt-2">
-          Sorted by reports, then oldest pending submissions.
+        <Text className="font-grotesk text-sm text-neutral/55 mt-1.5 mb-4">
+          {tab === 'unconfirmed_contacts'
+            ? 'Live events with organizer numbers players cannot see yet.'
+            : 'Open an event to check it, verify its organizer and decide.'}
         </Text>
-        <Pressable
-          onPress={() => pushWithCurrentAsReturn(buildModerationBannedUsersRoute())}
-          style={styles.manageBansLink}
-        >
-          <Text style={styles.manageBansLinkText}>Manage banned users</Text>
-        </Pressable>
+
+        <SegmentedControl
+          options={[
+            { value: 'pending_review' as const, label: `Pending · ${pendingCount}` },
+            { value: 'rejected' as const, label: `Rejected · ${rejectedCount}` },
+            { value: 'unconfirmed_contacts' as const, label: `Numbers · ${contactPosts.length}` },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
       </View>
     ),
-    [goBack, pushWithCurrentAsReturn],
+    [contactPosts.length, goBack, pendingCount, pushWithCurrentAsReturn, rejectedCount, tab],
   );
 
   const listEmpty = useMemo(() => {
@@ -337,16 +297,29 @@ export default function ModerationScreen() {
         </View>
       );
     }
+    if (queueQuery.isError) {
+      return (
+        <View style={styles.centerState}>
+          <Text style={styles.emptyTitle}>Could not load the queue</Text>
+          <Pressable onPress={() => void queueQuery.refetch()} style={styles.retryButton}>
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    const empty = EMPTY_STATES[tab];
     return (
       <View style={styles.centerState}>
-        <Text style={styles.emptyText}>No posts waiting for review.</Text>
+        <Ionicons name={empty.icon} size={28} color={C.faint} />
+        <Text style={styles.emptyTitle}>{empty.title}</Text>
+        <Text style={styles.emptyText}>{empty.text}</Text>
       </View>
     );
-  }, [queueQuery.isLoading]);
+  }, [queueQuery, tab]);
 
   if (contactGate.isLoading) {
     return (
-      <View style={styles.centerState}>
+      <View style={[styles.root, styles.centerState]}>
         <ActivityIndicator color={C.mist} />
       </View>
     );
@@ -354,13 +327,17 @@ export default function ModerationScreen() {
 
   if (!isModerator) {
     return (
-      <View style={[styles.root, { paddingTop: insets.top + 16 }]}>
-        <Pressable onPress={goBack} style={styles.backLink}>
-          <Ionicons name="chevron-back" size={20} color={C.mist} />
-          <Text style={styles.backText}>Back</Text>
+      <View style={[styles.root, { paddingTop: insets.top + 16, paddingHorizontal: 20 }]}>
+        <Pressable
+          onPress={goBack}
+          className="w-11 h-11 rounded-xl bg-surface-1 border border-neutral/10 items-center justify-center"
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="chevron-back" size={22} color={C.mist} />
         </Pressable>
         <View style={styles.centerState}>
-          <Text style={styles.errorText}>Moderator access required.</Text>
+          <Text style={styles.emptyTitle}>Moderator access required</Text>
         </View>
       </View>
     );
@@ -370,7 +347,7 @@ export default function ModerationScreen() {
     <View style={styles.root}>
       <FlashList
         contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }}
-        data={sortedPosts}
+        data={visiblePosts}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
@@ -392,185 +369,121 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: C.background,
   },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 44,
+    paddingHorizontal: 4,
+  },
+  headerLinkText: {
+    color: C.blueHi,
+    fontFamily: 'HankenGrotesk-Bold',
+    fontSize: 14,
+  },
   centerState: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 40,
+    paddingHorizontal: 32,
+    paddingVertical: 48,
+    gap: 8,
   },
-  backLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  backText: {
+  emptyTitle: {
     color: C.mist,
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  errorText: {
-    color: C.dim,
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 15,
+    fontFamily: 'HankenGrotesk-Bold',
+    fontSize: 16,
+    textAlign: 'center',
   },
   emptyText: {
     color: C.faint,
     fontFamily: 'Hanken Grotesk',
     fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 8,
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.hair,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryText: {
+    color: C.mist,
+    fontFamily: 'HankenGrotesk-Bold',
+    fontSize: 14,
   },
   card: {
     marginHorizontal: 20,
-    marginBottom: 14,
+    marginBottom: 10,
+    padding: 12,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: C.hair,
     backgroundColor: C.surface1,
-    overflow: 'hidden',
+    flexDirection: 'row',
+    gap: 12,
   },
-  cardImage: {
-    width: '100%',
-    height: 180,
-    backgroundColor: '#1B1C21',
+  thumb: {
+    width: 64,
+    height: 80,
+    borderRadius: 12,
+    backgroundColor: C.surface3,
+  },
+  thumbPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardBody: {
-    padding: 16,
-    gap: 8,
+    flex: 1,
+    gap: 3,
   },
-  cardMetaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  typeChip: {
-    color: '#5E70B8',
+  typeLine: {
+    color: C.blueHi,
     fontFamily: 'Space Mono',
-    fontSize: 10,
-    letterSpacing: 1,
+    fontSize: 9.5,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
-  },
-  statusChip: {
-    color: C.warning,
-    fontFamily: 'Space Mono',
-    fontSize: 10,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  reportChip: {
-    color: C.warning,
-    fontFamily: 'Space Mono',
-    fontSize: 10,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  bannedChip: {
-    color: '#E07B7B',
-    fontFamily: 'Space Mono',
-    fontSize: 10,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  manageBansLink: {
-    marginTop: 12,
-    alignSelf: 'flex-start',
-  },
-  manageBansLinkText: {
-    color: '#5E70B8',
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 14,
-    fontWeight: '700',
   },
   cardTitle: {
     color: C.mist,
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'HankenGrotesk-ExtraBold',
+    fontSize: 16,
+    lineHeight: 21,
+    letterSpacing: -0.2,
   },
   cardSub: {
     color: C.dim,
     fontFamily: 'Hanken Grotesk',
     fontSize: 13,
   },
-  previewLink: {
-    color: '#5E70B8',
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  actionRow: {
+  pillRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
+    gap: 6,
+    marginTop: 6,
   },
-  approveAction: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(91,224,166,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(91,224,166,0.25)',
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
   },
-  approveActionText: {
-    color: C.success,
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 13,
-    fontWeight: '700',
+  pillText: {
+    fontFamily: 'HankenGrotesk-Bold',
+    fontSize: 12,
   },
-  rejectAction: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(224,177,91,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(224,177,91,0.25)',
-  },
-  rejectActionText: {
-    color: C.warning,
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  secondaryAction: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.hair,
-  },
-  secondaryActionText: {
-    color: C.dim,
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  unbanAction: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(224,176,91,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(224,176,91,0.25)',
-  },
-  unbanActionText: {
-    color: C.warning,
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  rejectBox: {
-    gap: 8,
-    marginTop: 4,
-  },
-  rejectInput: {
-    minHeight: 80,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.hair,
-    padding: 12,
-    color: C.mist,
-    fontFamily: 'Hanken Grotesk',
-    fontSize: 14,
-    textAlignVertical: 'top',
+  chevron: {
+    alignSelf: 'center',
   },
 });

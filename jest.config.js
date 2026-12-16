@@ -1,3 +1,7 @@
+// react-test-renderer is a transitive dependency a patch behind react (19.2.0 vs 19.2.3), which
+// @testing-library/react-native rejects on import. Remove once the versions match.
+process.env.RNTL_SKIP_DEPS_CHECK = '1';
+
 /** @type {import('jest').Config} */
 module.exports = {
   preset: '@react-native/jest-preset',

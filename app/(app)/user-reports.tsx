@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react';
 import { ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FlashList, Pressable, View, Text } from '@/tw';
@@ -45,13 +44,15 @@ function ReportCard({
   report,
   onResolve,
   isResolving,
+  onOpenMatchContext,
+  onOpenPostContext,
 }: {
   report: UserReportSummary;
   onResolve: () => void;
   isResolving: boolean;
+  onOpenMatchContext: (matchId: string) => void;
+  onOpenPostContext: (postId: string) => void;
 }) {
-  const router = useRouter();
-
   return (
     <View style={styles.reportCard}>
       <Text style={styles.reportReason}>{USER_REPORT_REASON_LABELS[report.reason]}</Text>
@@ -65,7 +66,7 @@ function ReportCard({
       <View style={styles.contextRow}>
         {report.match_id !== null ? (
           <Pressable
-            onPress={() => router.push(buildMatchContextRoute(report.match_id as string))}
+            onPress={() => onOpenMatchContext(report.match_id as string)}
             style={styles.contextLink}
           >
             <Text style={styles.contextLinkText}>Match context</Text>
@@ -73,9 +74,7 @@ function ReportCard({
         ) : null}
         {report.community_post_id !== null ? (
           <Pressable
-            onPress={() =>
-              router.push(buildPostContextRoute(report.community_post_id as string))
-            }
+            onPress={() => onOpenPostContext(report.community_post_id as string)}
             style={styles.contextLink}
           >
             <Text style={styles.contextLinkText}>Post context</Text>
@@ -101,6 +100,8 @@ function GroupCard({
   onResolveAll,
   onBan,
   onUnban,
+  onOpenMatchContext,
+  onOpenPostContext,
   isBanPending,
   isResolveAllPending,
   resolvingReportId,
@@ -110,6 +111,8 @@ function GroupCard({
   onResolveAll: (reportIds: string[]) => void;
   onBan: (userId: string, displayName: string) => void;
   onUnban: (userId: string, displayName: string) => void;
+  onOpenMatchContext: (matchId: string) => void;
+  onOpenPostContext: (postId: string) => void;
   isBanPending: boolean;
   isResolveAllPending: boolean;
   resolvingReportId: string | null;
@@ -166,6 +169,8 @@ function GroupCard({
           report={report}
           onResolve={() => onResolve(report.id)}
           isResolving={resolvingReportId === report.id}
+          onOpenMatchContext={onOpenMatchContext}
+          onOpenPostContext={onOpenPostContext}
         />
       ))}
     </View>
@@ -173,7 +178,6 @@ function GroupCard({
 }
 
 export default function UserReportsScreen() {
-  const router = useRouter();
   const { goBack, pushWithCurrentAsReturn } = useAuxScreenReturnChain(buildUserReportsRoute());
   const insets = useSafeAreaInsets();
   const contentTopPadding = useAppContentTopPadding(16);
@@ -268,6 +272,20 @@ export default function UserReportsScreen() {
     [appAlert, banAuthor, pushWithCurrentAsReturn],
   );
 
+  const openMatchContext = useCallback(
+    (matchId: string) => {
+      pushWithCurrentAsReturn(buildMatchContextRoute(matchId));
+    },
+    [pushWithCurrentAsReturn],
+  );
+
+  const openPostContext = useCallback(
+    (postId: string) => {
+      pushWithCurrentAsReturn(buildPostContextRoute(postId));
+    },
+    [pushWithCurrentAsReturn],
+  );
+
   const handleUnban = useCallback(
     (userId: string, displayName: string): void => {
       appAlert(
@@ -303,6 +321,8 @@ export default function UserReportsScreen() {
         onResolveAll={handleResolveAll}
         onBan={handleBan}
         onUnban={handleUnban}
+        onOpenMatchContext={openMatchContext}
+        onOpenPostContext={openPostContext}
         isBanPending={banAuthor.isPending}
         isResolveAllPending={resolveAllReports.isPending}
         resolvingReportId={resolveReport.isPending ? (resolveReport.variables ?? null) : null}
@@ -314,6 +334,8 @@ export default function UserReportsScreen() {
       handleResolve,
       handleResolveAll,
       handleUnban,
+      openMatchContext,
+      openPostContext,
       resolveAllReports.isPending,
       resolveReport.isPending,
       resolveReport.variables,

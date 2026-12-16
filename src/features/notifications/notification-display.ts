@@ -22,6 +22,10 @@ export type NotificationData = {
   was_late_cancellation?: boolean;
   post_title?: string;
   rejection_reason?: string | null;
+  /** community_post_* : status before the moderator decision ('approved' = takedown). */
+  previous_status?: string;
+  /** community_post_submitted: new | resubmitted | edited | reported. */
+  review_reason?: string;
   reported_user_name?: string;
   reason?: string;
   report_id?: string;
@@ -62,6 +66,9 @@ export function parseNotificationData(data: NotificationRow['data']): Notificati
       typeof record.rejection_reason === 'string' || record.rejection_reason === null
         ? record.rejection_reason
         : undefined,
+    previous_status:
+      typeof record.previous_status === 'string' ? record.previous_status : undefined,
+    review_reason: typeof record.review_reason === 'string' ? record.review_reason : undefined,
   };
 }
 
@@ -83,6 +90,23 @@ function postDetailRoute(postId: string | null): string | null {
 
 function postLabel(data: NotificationData): string {
   return data.venue_name ?? data.post_title ?? 'your post';
+}
+
+export function submittedPostBody(
+  actor: string,
+  label: string,
+  reviewReason: string | undefined,
+): string {
+  switch (reviewReason) {
+    case 'edited':
+      return `${actor} changed a published post for ${label}. It is hidden until reviewed.`;
+    case 'resubmitted':
+      return `${actor} resubmitted a post for ${label}.`;
+    case 'reported':
+      return `A post for ${label} was hidden after several reports.`;
+    default:
+      return `${actor} submitted a post for ${label}.`;
+  }
 }
 
 export function isPenaltyEligibleNotification(notification: NotificationRow): boolean {
@@ -236,26 +260,29 @@ export function resolveNotificationPresentation(
         route: postDetailRoute(notification.community_post_id),
         actionLabel: 'View',
       };
-    case 'community_post_rejected':
+    case 'community_post_rejected': {
+      const unpublished = data.previous_status === 'approved';
+      const verb = unpublished ? 'was taken down' : 'was rejected';
       return {
         ...base,
-        icon: 'close-circle-outline',
+        icon: unpublished ? 'eye-off-outline' : 'close-circle-outline',
         accent: 'warning',
-        title: 'Post rejected',
+        title: unpublished ? 'Event unpublished' : 'Post rejected',
         body:
           data.rejection_reason !== undefined && data.rejection_reason !== null
-            ? `Your post for ${postLabel(data)} was rejected: ${data.rejection_reason}`
-            : `Your post for ${postLabel(data)} was rejected. You can edit and resubmit.`,
+            ? `Your post for ${postLabel(data)} ${verb}: ${data.rejection_reason}`
+            : `Your post for ${postLabel(data)} ${verb}. You can edit and resubmit.`,
         route: postDetailRoute(notification.community_post_id),
         actionLabel: 'Review',
       };
+    }
     case 'community_post_submitted':
       return {
         ...base,
         icon: 'shield-outline',
         accent: 'primary',
-        title: 'Post to review',
-        body: `${actor} submitted a post for ${postLabel(data)}.`,
+        title: data.review_reason === 'reported' ? 'Reported post to review' : 'Post to review',
+        body: submittedPostBody(actor, postLabel(data), data.review_reason),
         route: buildModerationRoute(),
         actionLabel: 'Review',
       };

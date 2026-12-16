@@ -4,6 +4,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { applyRealtimeAuth, useAccessToken } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import { supabase } from '@/lib/supabase';
+import { uniqueChannelTopic } from '@/lib/realtime-channel';
 import type { NotificationRow } from '@/features/notifications/notification-display';
 
 async function getCurrentUserId(): Promise<string> {
@@ -159,7 +160,7 @@ export function useNotificationsRealtime(): void {
       if (cancelled) return;
 
       channel = supabase
-        .channel(channelName)
+        .channel(uniqueChannelTopic(channelName))
         .on(
           'postgres_changes',
           {
